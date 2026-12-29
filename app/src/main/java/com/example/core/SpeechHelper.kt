@@ -10,6 +10,11 @@ import kotlinx.coroutines.flow.asStateFlow
 import java.util.Locale
 import java.util.UUID
 
+data class SpeechSegment(
+    val text: String,
+    val languageCode: String
+)
+
 class SpeechHelper(context: Context) {
     private var tts: TextToSpeech? = null
     private var isInitialized = false
@@ -17,6 +22,9 @@ class SpeechHelper(context: Context) {
 
     private val _activeSpeakingKey = MutableStateFlow<String?>(null)
     val activeSpeakingKey: StateFlow<String?> = _activeSpeakingKey.asStateFlow()
+
+    @Volatile
+    private var lastUtteranceId: String? = null
 
     init {
         try {
@@ -26,16 +34,22 @@ class SpeechHelper(context: Context) {
                     tts?.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
                         override fun onStart(utteranceId: String?) {}
                         override fun onDone(utteranceId: String?) {
-                            _activeSpeakingKey.value = null
+                            if (utteranceId == null || utteranceId == lastUtteranceId) {
+                                _activeSpeakingKey.value = null
+                            }
                         }
 
                         @Deprecated("Deprecated in Java")
                         override fun onError(utteranceId: String?) {
-                            _activeSpeakingKey.value = null
+                            if (utteranceId == null || utteranceId == lastUtteranceId) {
+                                _activeSpeakingKey.value = null
+                            }
                         }
 
                         override fun onError(utteranceId: String?, errorCode: Int) {
-                            _activeSpeakingKey.value = null
+                            if (utteranceId == null || utteranceId == lastUtteranceId) {
+                                _activeSpeakingKey.value = null
+                            }
                         }
                     })
                 } else {
@@ -62,48 +76,120 @@ class SpeechHelper(context: Context) {
             return
         }
 
+        speakSequence(
+            segments = listOf(SpeechSegment(text = cleanText, languageCode = languageCode)),
+            key = key,
+            slowMode = slowMode,
+            toggleIfActive = false,
+            onUnavailable = onUnavailable
+        )
+    }
+
+    fun speakSequence(
+        segments: List<SpeechSegment>,
+        key: String,
+        slowMode: Boolean = false,
+        toggleIfActive: Boolean = true,
+        onUnavailable: () -> Unit = {}
+    ) {
+        if (toggleIfActive && _activeSpeakingKey.value == key) {
+            stop()
+            return
+        }
+
+        val validSegments = segments
+            .map { it.copy(text = it.text.trim()) }
+            .filter { it.text.isNotEmpty() }
+        if (validSegments.isEmpty()) return
+
         val engine = tts
         if (!isInitialized || engine == null) {
             onUnavailable()
             return
         }
 
-        val locale = when (languageCode.lowercase()) {
-            "zh", "zh-cn", "mandarin" -> Locale.SIMPLIFIED_CHINESE
-            "id", "in", "indonesia" -> Locale.forLanguageTag("id-ID")
-            "en", "en-us", "english" -> Locale.US
-            else -> Locale.forLanguageTag("id-ID")
-        }
-
-        val langResult = engine.setLanguage(locale)
-        if (langResult == TextToSpeech.LANG_MISSING_DATA || langResult == TextToSpeech.LANG_NOT_SUPPORTED) {
-            // Try broader fallback locale for Chinese/Indonesian
-            val fallback = when (languageCode.lowercase()) {
-                "zh", "zh-cn", "mandarin" -> Locale.CHINESE
-                "id", "in", "indonesia" -> Locale.forLanguageTag("in-ID")
-                else -> Locale.ENGLISH
-            }
-            val fallbackResult = engine.setLanguage(fallback)
-            if (fallbackResult == TextToSpeech.LANG_MISSING_DATA || fallbackResult == TextToSpeech.LANG_NOT_SUPPORTED) {
-                onUnavailable()
-                return
-            }
-        }
-
-        val speechRate = if (slowMode) 0.72f else if (languageCode.startsWith("zh")) 0.90f else 0.96f
-        engine.setSpeechRate(speechRate)
-        engine.setPitch(1.0f)
-
+        stop()
         _activeSpeakingKey.value = key
-        val utteranceId = UUID.randomUUID().toString()
-        val result = engine.speak(cleanText, TextToSpeech.QUEUE_FLUSH, null, utteranceId)
-        if (result == TextToSpeech.ERROR) {
+        var enqueuedAny = false
+
+        validSegments.forEachIndexed { index, segment ->
+            val resolved = resolveLocale(engine, segment.languageCode)
+            if (resolved == null) {
+                if (!enqueuedAny && validSegments.size == 1) {
+                    _activeSpeakingKey.value = null
+                    onUnavailable()
+                    return
+                }
+                return@forEachIndexed
+            }
+
+            engine.setLanguage(resolved)
+            val speechRate = when {
+                slowMode && segment.languageCode.lowercase().startsWith("zh") -> 0.70f
+                slowMode -> 0.78f
+                segment.languageCode.lowercase().startsWith("zh") -> 0.90f
+                else -> 0.96f
+            }
+            engine.setSpeechRate(speechRate)
+            engine.setPitch(1.0f)
+
+            val utteranceId = UUID.randomUUID().toString()
+            if (index == validSegments.lastIndex || !enqueuedAny) {
+                lastUtteranceId = utteranceId
+            } else {
+                lastUtteranceId = utteranceId
+            }
+
+            val queueMode = if (enqueuedAny) TextToSpeech.QUEUE_ADD else TextToSpeech.QUEUE_FLUSH
+            val res = engine.speak(segment.text, queueMode, null, utteranceId)
+            if (res != TextToSpeech.ERROR) {
+                enqueuedAny = true
+            }
+        }
+
+        if (!enqueuedAny) {
             _activeSpeakingKey.value = null
             onUnavailable()
         }
     }
 
+    private fun resolveLocale(engine: TextToSpeech, languageCode: String): Locale? {
+        val candidates: List<Locale> = when (languageCode.lowercase()) {
+            "zh-tw", "taiwan", "tw" -> listOf(
+                Locale.TAIWAN,
+                Locale.TRADITIONAL_CHINESE,
+                Locale.forLanguageTag("zh-Hant-TW"),
+                Locale.SIMPLIFIED_CHINESE,
+                Locale.CHINESE
+            )
+            "zh", "zh-cn", "mandarin", "cn" -> listOf(
+                Locale.SIMPLIFIED_CHINESE,
+                Locale.forLanguageTag("zh-Hans-CN"),
+                Locale.TAIWAN,
+                Locale.CHINESE
+            )
+            "id", "in", "indonesia" -> listOf(
+                Locale.forLanguageTag("id-ID"),
+                Locale.forLanguageTag("in-ID")
+            )
+            "en", "en-us", "english" -> listOf(
+                Locale.US,
+                Locale.ENGLISH
+            )
+            else -> listOf(Locale.forLanguageTag("id-ID"), Locale.US)
+        }
+
+        for (candidate in candidates) {
+            val status = engine.isLanguageAvailable(candidate)
+            if (status >= TextToSpeech.LANG_AVAILABLE) {
+                return candidate
+            }
+        }
+        return null
+    }
+
     fun stop() {
+        lastUtteranceId = null
         try {
             tts?.stop()
         } catch (_: Exception) {
@@ -112,6 +198,7 @@ class SpeechHelper(context: Context) {
     }
 
     fun shutdown() {
+        lastUtteranceId = null
         try {
             tts?.stop()
             tts?.shutdown()

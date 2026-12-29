@@ -1,9 +1,17 @@
 package com.example.data
 
+enum class MandarinScriptMode(val label: String) {
+    BOTH("台灣 + 简体"),
+    TAIWAN("台灣 繁體"),
+    SIMPLIFIED("简体")
+}
+
 data class ExampleSentence(
     val indonesian: String = "",
     val mandarinHanzi: String = "",
+    val traditionalHanzi: String = "",
     val mandarinPinyin: String = "",
+    val zhuyin: String = "",
     val english: String = "",
     val context: String = ""
 )
@@ -15,8 +23,11 @@ data class HistoryEntryItem(
     val indonesianWord: String = "",
     val indonesianMeaning: String = "",
     val mandarinHanzi: String = "",
+    val traditionalHanzi: String = "",
     val mandarinPinyin: String = "",
+    val zhuyin: String = "",
     val mandarinMeaning: String = "",
+    val taiwanNote: String = "",
     val englishWord: String = "",
     val englishIpa: String = "",
     val englishMeaning: String = "",
@@ -45,8 +56,11 @@ data class DictionaryResult(
     val indonesianWord: String,
     val indonesianMeaning: String,
     val mandarinHanzi: String,
+    val traditionalHanzi: String = "",
     val mandarinPinyin: String,
+    val zhuyin: String = "",
     val mandarinMeaning: String,
+    val taiwanNote: String = "",
     val englishWord: String,
     val englishIpa: String,
     val englishMeaning: String,
@@ -64,8 +78,11 @@ fun HistoryEntryItem.toDictionaryResult(): DictionaryResult = DictionaryResult(
     indonesianWord = indonesianWord,
     indonesianMeaning = indonesianMeaning,
     mandarinHanzi = mandarinHanzi,
+    traditionalHanzi = traditionalHanzi,
     mandarinPinyin = mandarinPinyin,
+    zhuyin = zhuyin,
     mandarinMeaning = mandarinMeaning,
+    taiwanNote = taiwanNote,
     englishWord = englishWord,
     englishIpa = englishIpa,
     englishMeaning = englishMeaning,
@@ -105,32 +122,32 @@ object SamplePrompts {
     val quickSearches = listOf(
         "terima kasih",
         "selamat pagi",
-        "学习",
-        "serendipity",
-        "makan bersama",
-        "加油"
+        "計程車",
+        "不好意思",
+        "珍珠奶茶",
+        "serendipity"
     )
 
     val tutorScenarios = listOf(
         TutorScenario(
-            id = "cafe",
-            label = "Pesan kopi",
-            prompt = "Ayo latihan roleplay memesan kopi di kafe dalam Bahasa Mandarin dan Inggris. Mulai sebagai barista!"
+            id = "boba_tw",
+            label = "Pesan bubble tea",
+            prompt = "Ayo roleplay memesan bubble tea (珍珠奶茶) di Taiwan dengan pilihan gula dan es! Gunakan Bahasa Mandarin Taiwan (繁體中文 + 注音 + Pinyin) dan terjemahan Indonesia & Inggris."
         ),
         TutorScenario(
-            id = "office",
-            label = "Percakapan kantor",
-            prompt = "Bantu saya berlatih memperkenalkan diri di rapat kantor dalam Bahasa Mandarin (lengkap dengan pinyin) dan Inggris."
+            id = "mrt_taipei",
+            label = "Naik MRT Taipei",
+            prompt = "Bantu saya berlatih bertanya arah ke stasiun MRT (捷運) di Taipei dalam Bahasa Mandarin Taiwan (繁體中文 + 注音 + Pinyin), Inggris, dan penjelasan Bahasa Indonesia."
         ),
         TutorScenario(
-            id = "travel",
-            label = "Tanya arah",
-            prompt = "Mari simulasi bertanya arah ke stasiun kereta dalam Bahasa Mandarin dan Inggris, dengan penjelasan santai Bahasa Indonesia."
+            id = "night_market",
+            label = "Pasar malam",
+            prompt = "Simulasi ngobrol santai saat membeli makanan di pasar malam Taiwan (夜市). Beri kalimat alami lengkap dengan 繁體中文, 注音, Pinyin, dan artinya."
         ),
         TutorScenario(
-            id = "grammar",
-            label = "Beda nuansa",
-            prompt = "Jelaskan secara singkat perbedaan pemakaian 了 (le) dalam Bahasa Mandarin dengan contoh yang mudah dipahami."
+            id = "tw_vs_cn",
+            label = "Beda Taiwan & China",
+            prompt = "Jelaskan contoh kosakata sehari-hari yang berbeda antara Bahasa Mandarin Taiwan dan Tiongkok daratan (seperti 計程車 vs 出租車, 捷運 vs 地鐵) lengkap dengan 注音 dan Pinyin."
         )
     )
 }

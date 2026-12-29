@@ -1,5 +1,11 @@
 package com.example.ui.tutor
 
+import android.app.Activity
+import android.content.ActivityNotFoundException
+import android.content.Intent
+import android.speech.RecognizerIntent
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -15,7 +21,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
@@ -28,9 +33,13 @@ import androidx.compose.material.icons.automirrored.rounded.Send
 import androidx.compose.material.icons.automirrored.rounded.VolumeUp
 import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.DeleteSweep
+import androidx.compose.material.icons.rounded.Mic
+import androidx.compose.material.icons.rounded.RecordVoiceOver
 import androidx.compose.material.icons.rounded.Stop
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -58,6 +67,7 @@ import androidx.compose.ui.unit.dp
 import com.example.R
 import com.example.data.ChatListUiState
 import com.example.data.ChatMessageItem
+import com.example.data.MandarinScriptMode
 import com.example.data.SamplePrompts
 
 private val CJK_REGEX = Regex("[\\u4E00-\\u9FFF]+")
@@ -71,17 +81,41 @@ fun TutorScreen(
     tutorError: String?,
     activeSpeakingKey: String?,
     slowMode: Boolean,
+    autoVoiceEnabled: Boolean,
+    scriptMode: MandarinScriptMode,
+    isApiKeyConfigured: Boolean,
     onInputChange: (String) -> Unit,
     onSendMessage: (String, String) -> Unit,
     onClearChat: () -> Unit,
     onDismissError: () -> Unit,
+    onToggleAutoVoice: () -> Unit,
+    onScriptModeChange: (MandarinScriptMode) -> Unit,
+    onToast: (String) -> Unit,
     onSpeak: (text: String, langCode: String, key: String, slow: Boolean) -> Unit,
     modifier: Modifier = Modifier
 ) {
     var showClearDialog by remember { mutableStateOf(false) }
+    var voiceInputLang by remember { mutableStateOf("id-ID") }
     val listState = rememberLazyListState()
 
     val messages = (chatState as? ChatListUiState.Success)?.messages.orEmpty()
+    val speechUnavailableText = stringResource(R.string.voice_input_unavailable)
+
+    val speechLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.StartActivityForResult()
+    ) { result ->
+        if (result.resultCode == Activity.RESULT_OK) {
+            val spoken = result.data
+                ?.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS)
+                ?.firstOrNull()
+                ?.trim()
+                .orEmpty()
+            if (spoken.isNotEmpty()) {
+                val combined = if (tutorInput.isBlank()) spoken else "$tutorInput $spoken"
+                onInputChange(combined)
+            }
+        }
+    }
 
     LaunchedEffect(messages.size, streamingText?.length) {
         val totalItems = messages.size + (if (streamingText != null) 1 else 0)
@@ -123,7 +157,7 @@ fun TutorScreen(
             .imePadding(),
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
-        // Tutor header strip + scenario chips
+        // Tutor header strip + Taiwan/Auto-Voice controls + scenario chips
         Column(
             modifier = Modifier
                 .fillMaxWidth()
@@ -161,9 +195,17 @@ fun TutorScreen(
                             color = MaterialTheme.colorScheme.onBackground
                         )
                         Text(
-                            text = stringResource(R.string.tutor_subtitle),
+                            text = if (isApiKeyConfigured) {
+                                "Gemini AI siap · 台灣 · 简体 · ID · EN"
+                            } else {
+                                "Atur GEMINI_API_KEY di panel Secrets"
+                            },
                             style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                            color = if (isApiKeyConfigured) {
+                                MaterialTheme.colorScheme.primary
+                            } else {
+                                MaterialTheme.colorScheme.error
+                            }
                         )
                     }
                 }
@@ -178,6 +220,55 @@ fun TutorScreen(
                             tint = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     }
+                }
+            }
+
+            LazyRow(
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                item(key = "tutor_auto_voice") {
+                    FilterChip(
+                        selected = autoVoiceEnabled,
+                        onClick = onToggleAutoVoice,
+                        label = {
+                            Text(
+                                text = stringResource(R.string.action_auto_voice),
+                                style = MaterialTheme.typography.labelSmall
+                            )
+                        },
+                        leadingIcon = {
+                            Icon(
+                                imageVector = Icons.Rounded.RecordVoiceOver,
+                                contentDescription = null,
+                                modifier = Modifier.size(15.dp)
+                            )
+                        },
+                        colors = FilterChipDefaults.filterChipColors(
+                            selectedContainerColor = MaterialTheme.colorScheme.secondaryContainer,
+                            selectedLabelColor = MaterialTheme.colorScheme.onSecondaryContainer,
+                            selectedLeadingIconColor = MaterialTheme.colorScheme.secondary
+                        ),
+                        modifier = Modifier.testTag("tutor_auto_voice_chip")
+                    )
+                }
+
+                items(MandarinScriptMode.entries) { mode ->
+                    FilterChip(
+                        selected = scriptMode == mode,
+                        onClick = { onScriptModeChange(mode) },
+                        label = {
+                            Text(
+                                text = mode.label,
+                                style = MaterialTheme.typography.labelSmall
+                            )
+                        },
+                        colors = FilterChipDefaults.filterChipColors(
+                            selectedContainerColor = MaterialTheme.colorScheme.primaryContainer,
+                            selectedLabelColor = MaterialTheme.colorScheme.onPrimaryContainer
+                        )
+                    )
                 }
             }
 
@@ -284,7 +375,7 @@ fun TutorScreen(
             }
         }
 
-        // Input composer
+        // Input composer with zero-permission Voice Input (ID / zh-TW / EN)
         Surface(
             color = MaterialTheme.colorScheme.surface,
             border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
@@ -293,65 +384,137 @@ fun TutorScreen(
                 .fillMaxWidth()
                 .widthIn(max = 760.dp)
         ) {
-            Row(
+            Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 12.dp, vertical = 10.dp),
-                verticalAlignment = Alignment.Bottom,
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    .padding(horizontal = 12.dp, vertical = 8.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp)
             ) {
-                OutlinedTextField(
-                    value = tutorInput,
-                    onValueChange = onInputChange,
-                    placeholder = {
-                        Text(
-                            text = stringResource(R.string.tutor_input_placeholder),
-                            style = MaterialTheme.typography.bodyMedium
-                        )
-                    },
-                    maxLines = 4,
-                    shape = RoundedCornerShape(18.dp),
-                    colors = OutlinedTextFieldDefaults.colors(
-                        focusedBorderColor = MaterialTheme.colorScheme.primary,
-                        unfocusedBorderColor = MaterialTheme.colorScheme.outlineVariant
-                    ),
-                    modifier = Modifier
-                        .weight(1f)
-                        .testTag("tutor_message_input")
-                )
-
-                Surface(
-                    shape = CircleShape,
-                    color = if (tutorInput.isNotBlank() && !isResponding) {
-                        MaterialTheme.colorScheme.primary
-                    } else {
-                        MaterialTheme.colorScheme.surfaceContainerHighest
-                    },
-                    modifier = Modifier
-                        .size(48.dp)
-                        .clickable(enabled = tutorInput.isNotBlank() && !isResponding) {
-                            onSendMessage(tutorInput, "")
-                        }
-                        .testTag("tutor_send_button")
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
-                    Box(contentAlignment = Alignment.Center) {
-                        if (isResponding) {
-                            CircularProgressIndicator(
-                                strokeWidth = 2.dp,
-                                color = MaterialTheme.colorScheme.primary,
-                                modifier = Modifier.size(20.dp)
-                            )
-                        } else {
-                            Icon(
-                                imageVector = Icons.AutoMirrored.Rounded.Send,
-                                contentDescription = stringResource(R.string.tutor_send),
-                                tint = if (tutorInput.isNotBlank()) {
-                                    MaterialTheme.colorScheme.onPrimary
+                    Text(
+                        text = "Bahasa mic:",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    listOf("id-ID" to "ID", "zh-TW" to "台灣", "zh-CN" to "简体", "en-US" to "EN").forEach { (code, label) ->
+                        Surface(
+                            shape = RoundedCornerShape(999.dp),
+                            color = if (voiceInputLang == code) {
+                                MaterialTheme.colorScheme.primaryContainer
+                            } else {
+                                MaterialTheme.colorScheme.surfaceContainerLow
+                            },
+                            modifier = Modifier
+                                .minimumInteractiveComponentSize()
+                                .clickable { voiceInputLang = code }
+                        ) {
+                            Text(
+                                text = label,
+                                style = MaterialTheme.typography.labelSmall,
+                                color = if (voiceInputLang == code) {
+                                    MaterialTheme.colorScheme.primary
                                 } else {
                                     MaterialTheme.colorScheme.onSurfaceVariant
                                 },
-                                modifier = Modifier.size(20.dp)
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
                             )
+                        }
+                    }
+                }
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.Bottom,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    OutlinedTextField(
+                        value = tutorInput,
+                        onValueChange = onInputChange,
+                        placeholder = {
+                            Text(
+                                text = stringResource(R.string.tutor_input_placeholder),
+                                style = MaterialTheme.typography.bodyMedium
+                            )
+                        },
+                        maxLines = 4,
+                        shape = RoundedCornerShape(18.dp),
+                        colors = OutlinedTextFieldDefaults.colors(
+                            focusedBorderColor = MaterialTheme.colorScheme.primary,
+                            unfocusedBorderColor = MaterialTheme.colorScheme.outlineVariant
+                        ),
+                        modifier = Modifier
+                            .weight(1f)
+                            .testTag("tutor_message_input")
+                    )
+
+                    Surface(
+                        shape = CircleShape,
+                        color = MaterialTheme.colorScheme.primaryContainer,
+                        modifier = Modifier
+                            .size(48.dp)
+                            .clickable(enabled = !isResponding) {
+                                try {
+                                    val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
+                                        putExtra(
+                                            RecognizerIntent.EXTRA_LANGUAGE_MODEL,
+                                            RecognizerIntent.LANGUAGE_MODEL_FREE_FORM
+                                        )
+                                        putExtra(RecognizerIntent.EXTRA_LANGUAGE, voiceInputLang)
+                                        putExtra(RecognizerIntent.EXTRA_PROMPT, "Bicara sekarang…")
+                                    }
+                                    speechLauncher.launch(intent)
+                                } catch (_: ActivityNotFoundException) {
+                                    onToast(speechUnavailableText)
+                                }
+                            }
+                            .testTag("tutor_mic_button")
+                    ) {
+                        Box(contentAlignment = Alignment.Center) {
+                            Icon(
+                                imageVector = Icons.Rounded.Mic,
+                                contentDescription = stringResource(R.string.action_voice_input),
+                                tint = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.size(22.dp)
+                            )
+                        }
+                    }
+
+                    Surface(
+                        shape = CircleShape,
+                        color = if (tutorInput.isNotBlank() && !isResponding) {
+                            MaterialTheme.colorScheme.primary
+                        } else {
+                            MaterialTheme.colorScheme.surfaceContainerHighest
+                        },
+                        modifier = Modifier
+                            .size(48.dp)
+                            .clickable(enabled = tutorInput.isNotBlank() && !isResponding) {
+                                onSendMessage(tutorInput, "")
+                            }
+                            .testTag("tutor_send_button")
+                    ) {
+                        Box(contentAlignment = Alignment.Center) {
+                            if (isResponding) {
+                                CircularProgressIndicator(
+                                    strokeWidth = 2.dp,
+                                    color = MaterialTheme.colorScheme.primary,
+                                    modifier = Modifier.size(20.dp)
+                                )
+                            } else {
+                                Icon(
+                                    imageVector = Icons.AutoMirrored.Rounded.Send,
+                                    contentDescription = stringResource(R.string.tutor_send),
+                                    tint = if (tutorInput.isNotBlank()) {
+                                        MaterialTheme.colorScheme.onPrimary
+                                    } else {
+                                        MaterialTheme.colorScheme.onSurfaceVariant
+                                    },
+                                    modifier = Modifier.size(20.dp)
+                                )
+                            }
                         }
                     }
                 }
@@ -408,10 +571,11 @@ private fun ChatBubble(
 ) {
     val isUser = message.role == "user"
     val extractedMandarin = remember(message.text) {
-        CJK_REGEX.findAll(message.text).joinToString("，") { it.value }
+        CJK_REGEX.findAll(message.text).map { it.value }.distinct().joinToString("，")
     }
     val bubbleKeyId = "chat_${message.id}_id"
-    val bubbleKeyZh = "chat_${message.id}_zh"
+    val bubbleKeyTw = "chat_${message.id}_zhtw"
+    val bubbleKeyCn = "chat_${message.id}_zhcn"
 
     Row(
         modifier = Modifier.fillMaxWidth(),
@@ -430,7 +594,7 @@ private fun ChatBubble(
                 MaterialTheme.colorScheme.surface
             },
             border = if (isUser) null else BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
-            modifier = Modifier.widthIn(max = 310.dp)
+            modifier = Modifier.widthIn(max = 315.dp)
         ) {
             Column(
                 modifier = Modifier.padding(horizontal = 14.dp, vertical = 11.dp),
@@ -447,23 +611,36 @@ private fun ChatBubble(
                 )
 
                 if (!isUser) {
-                    Row(
+                    LazyRow(
                         horizontalArrangement = Arrangement.spacedBy(6.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        AudioMiniChip(
-                            label = "ID",
-                            isSpeaking = activeSpeakingKey == bubbleKeyId,
-                            onClick = {
-                                onSpeak(message.text.replace("*", ""), "id", bubbleKeyId, slowMode)
-                            }
-                        )
                         if (extractedMandarin.isNotBlank()) {
+                            item {
+                                AudioMiniChip(
+                                    label = "台灣",
+                                    isSpeaking = activeSpeakingKey == bubbleKeyTw,
+                                    onClick = {
+                                        onSpeak(extractedMandarin, "zh-tw", bubbleKeyTw, slowMode)
+                                    }
+                                )
+                            }
+                            item {
+                                AudioMiniChip(
+                                    label = "简体",
+                                    isSpeaking = activeSpeakingKey == bubbleKeyCn,
+                                    onClick = {
+                                        onSpeak(extractedMandarin, "zh-cn", bubbleKeyCn, slowMode)
+                                    }
+                                )
+                            }
+                        }
+                        item {
                             AudioMiniChip(
-                                label = "中文",
-                                isSpeaking = activeSpeakingKey == bubbleKeyZh,
+                                label = "ID",
+                                isSpeaking = activeSpeakingKey == bubbleKeyId,
                                 onClick = {
-                                    onSpeak(extractedMandarin, "zh", bubbleKeyZh, slowMode)
+                                    onSpeak(message.text.replace("*", ""), "id", bubbleKeyId, slowMode)
                                 }
                             )
                         }
@@ -489,7 +666,7 @@ private fun StreamingTutorBubble(text: String) {
             ),
             color = MaterialTheme.colorScheme.surface,
             border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.35f)),
-            modifier = Modifier.widthIn(max = 310.dp)
+            modifier = Modifier.widthIn(max = 315.dp)
         ) {
             if (text.isBlank()) {
                 Row(

@@ -10,7 +10,6 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
@@ -26,6 +25,8 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
@@ -38,10 +39,13 @@ import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.ContentCopy
 import androidx.compose.material.icons.rounded.ErrorOutline
 import androidx.compose.material.icons.rounded.Forum
+import androidx.compose.material.icons.rounded.PlayArrow
+import androidx.compose.material.icons.rounded.RecordVoiceOver
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.SlowMotionVideo
 import androidx.compose.material.icons.rounded.Stop
 import androidx.compose.material.icons.rounded.TipsAndUpdates
+import androidx.compose.material.icons.rounded.Translate
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
@@ -78,9 +82,11 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
 import com.example.R
+import com.example.core.SpeechSegment
 import com.example.data.DictionaryResult
 import com.example.data.DictionaryUiState
 import com.example.data.ExampleSentence
+import com.example.data.MandarinScriptMode
 import com.example.data.SamplePrompts
 import com.example.ui.theme.LangEnglishAccent
 import com.example.ui.theme.LangEnglishDarkAccent
@@ -93,12 +99,18 @@ import com.example.ui.theme.LangMandarinDarkAccent
 fun DictionaryScreen(
     searchQuery: String,
     dictionaryState: DictionaryUiState,
+    scriptMode: MandarinScriptMode,
+    autoVoiceEnabled: Boolean,
     activeSpeakingKey: String?,
     slowMode: Boolean,
+    isApiKeyConfigured: Boolean,
     onQueryChange: (String) -> Unit,
     onSearch: (String) -> Unit,
+    onScriptModeChange: (MandarinScriptMode) -> Unit,
     onToggleSlowMode: () -> Unit,
+    onToggleAutoVoice: () -> Unit,
     onSpeak: (text: String, langCode: String, key: String, slow: Boolean) -> Unit,
+    onSpeakSequence: (segments: List<SpeechSegment>, key: String, slow: Boolean) -> Unit,
     onToggleBookmark: (entryId: String, current: Boolean) -> Unit,
     onPracticeInChat: (DictionaryResult) -> Unit,
     onCopied: () -> Unit,
@@ -111,8 +123,28 @@ fun DictionaryScreen(
         modifier = modifier.fillMaxSize(),
         contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(16.dp)
+        verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
+        if (!isApiKeyConfigured) {
+            item(key = "api_key_notice") {
+                Surface(
+                    shape = RoundedCornerShape(16.dp),
+                    color = MaterialTheme.colorScheme.tertiaryContainer.copy(alpha = 0.7f),
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.tertiary.copy(alpha = 0.35f)),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .widthIn(max = 720.dp)
+                ) {
+                    Text(
+                        text = stringResource(R.string.api_key_missing_banner),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onTertiaryContainer,
+                        modifier = Modifier.padding(12.dp)
+                    )
+                }
+            }
+        }
+
         item(key = "search_bar") {
             Column(
                 modifier = Modifier
@@ -188,47 +220,81 @@ fun DictionaryScreen(
                         .testTag("dictionary_search_input")
                 )
 
-                // Quick controls row: Language tags + Slow speech toggle
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
+                // Script selector & voice automation chips
+                LazyRow(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier.fillMaxWidth()
                 ) {
-                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        LanguageMiniTag("ID", LangIndonesianAccent)
-                        LanguageMiniTag(
-                            "中文",
-                            if (isSystemInDarkTheme()) LangMandarinDarkAccent else LangMandarinAccent
-                        )
-                        LanguageMiniTag(
-                            "EN",
-                            if (isSystemInDarkTheme()) LangEnglishDarkAccent else LangEnglishAccent
+                    items(MandarinScriptMode.entries) { mode ->
+                        FilterChip(
+                            selected = scriptMode == mode,
+                            onClick = { onScriptModeChange(mode) },
+                            label = {
+                                Text(
+                                    text = mode.label,
+                                    style = MaterialTheme.typography.labelSmall
+                                )
+                            },
+                            colors = FilterChipDefaults.filterChipColors(
+                                selectedContainerColor = MaterialTheme.colorScheme.primaryContainer,
+                                selectedLabelColor = MaterialTheme.colorScheme.onPrimaryContainer
+                            ),
+                            modifier = Modifier.testTag("script_mode_${mode.name.lowercase()}")
                         )
                     }
 
-                    FilterChip(
-                        selected = slowMode,
-                        onClick = onToggleSlowMode,
-                        label = {
-                            Text(
-                                text = "0.7× Pelan",
-                                style = MaterialTheme.typography.labelSmall
-                            )
-                        },
-                        leadingIcon = {
-                            Icon(
-                                imageVector = Icons.Rounded.SlowMotionVideo,
-                                contentDescription = null,
-                                modifier = Modifier.size(16.dp)
-                            )
-                        },
-                        colors = FilterChipDefaults.filterChipColors(
-                            selectedContainerColor = MaterialTheme.colorScheme.tertiaryContainer,
-                            selectedLabelColor = MaterialTheme.colorScheme.onTertiaryContainer,
-                            selectedLeadingIconColor = MaterialTheme.colorScheme.onTertiaryContainer
-                        ),
-                        modifier = Modifier.testTag("slow_mode_chip")
-                    )
+                    item(key = "auto_voice_chip") {
+                        FilterChip(
+                            selected = autoVoiceEnabled,
+                            onClick = onToggleAutoVoice,
+                            label = {
+                                Text(
+                                    text = stringResource(R.string.action_auto_voice),
+                                    style = MaterialTheme.typography.labelSmall
+                                )
+                            },
+                            leadingIcon = {
+                                Icon(
+                                    imageVector = Icons.Rounded.RecordVoiceOver,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(16.dp)
+                                )
+                            },
+                            colors = FilterChipDefaults.filterChipColors(
+                                selectedContainerColor = MaterialTheme.colorScheme.secondaryContainer,
+                                selectedLabelColor = MaterialTheme.colorScheme.onSecondaryContainer,
+                                selectedLeadingIconColor = MaterialTheme.colorScheme.secondary
+                            ),
+                            modifier = Modifier.testTag("auto_voice_chip")
+                        )
+                    }
+
+                    item(key = "slow_mode_chip") {
+                        FilterChip(
+                            selected = slowMode,
+                            onClick = onToggleSlowMode,
+                            label = {
+                                Text(
+                                    text = "0.7× Pelan",
+                                    style = MaterialTheme.typography.labelSmall
+                                )
+                            },
+                            leadingIcon = {
+                                Icon(
+                                    imageVector = Icons.Rounded.SlowMotionVideo,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(16.dp)
+                                )
+                            },
+                            colors = FilterChipDefaults.filterChipColors(
+                                selectedContainerColor = MaterialTheme.colorScheme.tertiaryContainer,
+                                selectedLabelColor = MaterialTheme.colorScheme.onTertiaryContainer,
+                                selectedLeadingIconColor = MaterialTheme.colorScheme.onTertiaryContainer
+                            ),
+                            modifier = Modifier.testTag("slow_mode_chip")
+                        )
+                    }
                 }
             }
         }
@@ -265,8 +331,14 @@ fun DictionaryScreen(
 
                     is DictionaryUiState.Success -> {
                         val result = state.result
+                        val zhAccent = if (isSystemInDarkTheme()) LangMandarinDarkAccent else LangMandarinAccent
+                        val enAccent = if (isSystemInDarkTheme()) LangEnglishDarkAccent else LangEnglishAccent
+                        val tradWord = result.traditionalHanzi.ifBlank { result.mandarinHanzi }
+                        val preferredZhLang = if (scriptMode == MandarinScriptMode.SIMPLIFIED) "zh-cn" else "zh-tw"
+                        val preferredZhText = if (scriptMode == MandarinScriptMode.SIMPLIFIED) result.mandarinHanzi else tradWord
+
                         Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
-                            // Header action bar for result
+                            // Header action bar
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
                                 horizontalArrangement = Arrangement.SpaceBetween,
@@ -277,7 +349,7 @@ fun DictionaryScreen(
                                     color = MaterialTheme.colorScheme.surfaceContainerHigh
                                 ) {
                                     Text(
-                                        text = result.partOfSpeech.ifBlank { "ID · 中文 · EN" },
+                                        text = result.partOfSpeech.ifBlank { "ID · 台灣 · 简体 · EN" },
                                         style = MaterialTheme.typography.labelSmall,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                                         modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
@@ -285,12 +357,32 @@ fun DictionaryScreen(
                                 }
 
                                 Row(verticalAlignment = Alignment.CenterVertically) {
+                                    val playAllKey = "play_all_${result.id}"
+                                    IconButton(
+                                        onClick = {
+                                            val segments = listOf(
+                                                SpeechSegment(preferredZhText, preferredZhLang),
+                                                SpeechSegment(result.indonesianWord, "id"),
+                                                SpeechSegment(result.englishWord, "en")
+                                            )
+                                            onSpeakSequence(segments, playAllKey, slowMode)
+                                        },
+                                        modifier = Modifier.testTag("play_all_entry_button")
+                                    ) {
+                                        Icon(
+                                            imageVector = if (activeSpeakingKey == playAllKey) Icons.Rounded.Stop else Icons.Rounded.PlayArrow,
+                                            contentDescription = stringResource(R.string.action_play_all),
+                                            tint = MaterialTheme.colorScheme.primary
+                                        )
+                                    }
+
                                     IconButton(
                                         onClick = {
                                             val text = buildString {
                                                 appendLine("${result.indonesianWord} — ${result.indonesianMeaning}")
-                                                appendLine("${result.mandarinHanzi} (${result.mandarinPinyin})")
-                                                appendLine("${result.englishWord} ${result.englishIpa}")
+                                                appendLine("台灣 繁體: $tradWord ${if (result.zhuyin.isNotBlank()) "(${result.zhuyin})" else ""}")
+                                                appendLine("简体: ${result.mandarinHanzi} (${result.mandarinPinyin})")
+                                                appendLine("EN: ${result.englishWord} ${result.englishIpa}")
                                             }
                                             clipboard.setText(AnnotatedString(text))
                                             onCopied()
@@ -326,23 +418,53 @@ fun DictionaryScreen(
                                 }
                             }
 
-                            // Primary Tri-Language Cards
-                            TrilingualLexiconCard(
-                                label = stringResource(R.string.lang_mandarin),
-                                badgeText = "中文",
-                                accentColor = if (isSystemInDarkTheme()) LangMandarinDarkAccent else LangMandarinAccent,
-                                headword = result.mandarinHanzi,
-                                phonetic = result.mandarinPinyin,
-                                meaning = result.mandarinMeaning,
-                                isSpeaking = activeSpeakingKey == "main_zh",
-                                isHighlighted = true,
-                                onSpeak = {
-                                    onSpeak(result.mandarinHanzi, "zh", "main_zh", slowMode)
-                                },
-                                testTag = "speak_mandarin_button"
+                            // Unified Taiwan / Simplified Mandarin Card
+                            MandarinTaiwanLexiconCard(
+                                result = result,
+                                scriptMode = scriptMode,
+                                accentColor = zhAccent,
+                                activeSpeakingKey = activeSpeakingKey,
+                                slowMode = slowMode,
+                                onSpeak = onSpeak
                             )
 
-                            TrilingualLexiconCard(
+                            // Taiwan usage comparison card when distinct note exists
+                            if (result.taiwanNote.isNotBlank()) {
+                                Surface(
+                                    shape = RoundedCornerShape(18.dp),
+                                    color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.45f),
+                                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.25f)),
+                                    modifier = Modifier.fillMaxWidth()
+                                ) {
+                                    Row(
+                                        modifier = Modifier.padding(14.dp),
+                                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                        verticalAlignment = Alignment.Top
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Rounded.Translate,
+                                            contentDescription = null,
+                                            tint = MaterialTheme.colorScheme.primary,
+                                            modifier = Modifier.size(20.dp)
+                                        )
+                                        Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                                            Text(
+                                                text = stringResource(R.string.section_taiwan_note),
+                                                style = MaterialTheme.typography.titleSmall,
+                                                color = MaterialTheme.colorScheme.onPrimaryContainer
+                                            )
+                                            Text(
+                                                text = result.taiwanNote,
+                                                style = MaterialTheme.typography.bodyMedium,
+                                                color = MaterialTheme.colorScheme.onPrimaryContainer
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+
+                            // Indonesian card
+                            StandardLexiconCard(
                                 label = stringResource(R.string.lang_indonesian),
                                 badgeText = "ID",
                                 accentColor = LangIndonesianAccent,
@@ -350,22 +472,21 @@ fun DictionaryScreen(
                                 phonetic = null,
                                 meaning = result.indonesianMeaning,
                                 isSpeaking = activeSpeakingKey == "main_id",
-                                isHighlighted = false,
                                 onSpeak = {
                                     onSpeak(result.indonesianWord, "id", "main_id", slowMode)
                                 },
                                 testTag = "speak_indonesian_button"
                             )
 
-                            TrilingualLexiconCard(
+                            // English card
+                            StandardLexiconCard(
                                 label = stringResource(R.string.lang_english),
                                 badgeText = "EN",
-                                accentColor = if (isSystemInDarkTheme()) LangEnglishDarkAccent else LangEnglishAccent,
+                                accentColor = enAccent,
                                 headword = result.englishWord,
                                 phonetic = result.englishIpa.ifBlank { null },
                                 meaning = result.englishMeaning,
                                 isSpeaking = activeSpeakingKey == "main_en",
-                                isHighlighted = false,
                                 onSpeak = {
                                     onSpeak(result.englishWord, "en", "main_en", slowMode)
                                 },
@@ -397,7 +518,7 @@ fun DictionaryScreen(
                                 )
                             }
 
-                            // Nuance & usage note
+                            // Cultural & nuance note
                             if (result.nuanceNote.isNotBlank()) {
                                 Surface(
                                     shape = RoundedCornerShape(18.dp),
@@ -447,9 +568,11 @@ fun DictionaryScreen(
                                     ExampleSentenceCard(
                                         index = index,
                                         example = example,
+                                        scriptMode = scriptMode,
                                         activeSpeakingKey = activeSpeakingKey,
                                         slowMode = slowMode,
-                                        onSpeak = onSpeak
+                                        onSpeak = onSpeak,
+                                        onSpeakSequence = onSpeakSequence
                                     )
                                 }
                             }
@@ -470,7 +593,6 @@ fun DictionaryScreen(
                                     result.synonyms.forEach { synonym ->
                                         SuggestionChip(
                                             onClick = {
-                                                // Strip parenthetical pinyin when searching
                                                 val clean = synonym.substringBefore("(").trim()
                                                 onSearch(clean)
                                             },
@@ -495,22 +617,172 @@ fun DictionaryScreen(
 }
 
 @Composable
-private fun LanguageMiniTag(code: String, accent: Color) {
+private fun MandarinTaiwanLexiconCard(
+    result: DictionaryResult,
+    scriptMode: MandarinScriptMode,
+    accentColor: Color,
+    activeSpeakingKey: String?,
+    slowMode: Boolean,
+    onSpeak: (text: String, langCode: String, key: String, slow: Boolean) -> Unit
+) {
+    val trad = result.traditionalHanzi.ifBlank { result.mandarinHanzi }
+    val simp = result.mandarinHanzi
+    val hasDistinctForms = trad != simp
+
     Surface(
-        shape = RoundedCornerShape(8.dp),
-        color = accent.copy(alpha = 0.12f)
+        shape = RoundedCornerShape(22.dp),
+        color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.36f),
+        border = BorderStroke(1.5.dp, accentColor.copy(alpha = 0.42f)),
+        modifier = Modifier.fillMaxWidth()
     ) {
-        Text(
-            text = code,
-            style = MaterialTheme.typography.labelSmall,
-            color = accent,
-            modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
-        )
+        Column(
+            modifier = Modifier.padding(18.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Surface(shape = RoundedCornerShape(8.dp), color = accentColor) {
+                        Text(
+                            text = if (scriptMode == MandarinScriptMode.SIMPLIFIED) "简体" else "台灣",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = Color.White,
+                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
+                        )
+                    }
+                    Text(
+                        text = when (scriptMode) {
+                            MandarinScriptMode.TAIWAN -> stringResource(R.string.lang_taiwan)
+                            MandarinScriptMode.SIMPLIFIED -> stringResource(R.string.lang_mandarin)
+                            MandarinScriptMode.BOTH -> "Mandarin Taiwan & Umum"
+                        },
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+
+                // Dual Taiwan / Mainland voice buttons
+                Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                    VoiceBadgeButton(
+                        label = "台灣",
+                        isSpeaking = activeSpeakingKey == "main_zhtw",
+                        accent = accentColor,
+                        onClick = { onSpeak(trad, "zh-tw", "main_zhtw", slowMode) },
+                        testTag = "speak_taiwan_button"
+                    )
+                    VoiceBadgeButton(
+                        label = "大陆",
+                        isSpeaking = activeSpeakingKey == "main_zhcn",
+                        accent = MaterialTheme.colorScheme.secondary,
+                        onClick = { onSpeak(simp, "zh-cn", "main_zhcn", slowMode) },
+                        testTag = "speak_mandarin_button"
+                    )
+                }
+            }
+
+            // Main headword based on script mode
+            val primaryHeadword = when (scriptMode) {
+                MandarinScriptMode.SIMPLIFIED -> simp
+                else -> trad
+            }
+            Text(
+                text = primaryHeadword,
+                style = MaterialTheme.typography.displayLarge,
+                color = MaterialTheme.colorScheme.onSurface
+            )
+
+            // Secondary script form when BOTH is selected and characters differ
+            if (scriptMode == MandarinScriptMode.BOTH && hasDistinctForms) {
+                Text(
+                    text = "简体: $simp",
+                    style = MaterialTheme.typography.titleLarge,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+
+            // Zhuyin / Bopomofo & Hanyu Pinyin
+            if (scriptMode != MandarinScriptMode.SIMPLIFIED && result.zhuyin.isNotBlank()) {
+                Surface(
+                    shape = RoundedCornerShape(10.dp),
+                    color = MaterialTheme.colorScheme.surface.copy(alpha = 0.85f),
+                    border = BorderStroke(1.dp, accentColor.copy(alpha = 0.25f))
+                ) {
+                    Text(
+                        text = "注音  ${result.zhuyin}",
+                        style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
+                        color = accentColor,
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
+                    )
+                }
+            }
+
+            if (result.mandarinPinyin.isNotBlank()) {
+                Text(
+                    text = "Pinyin  ${result.mandarinPinyin}",
+                    style = MaterialTheme.typography.titleMedium,
+                    color = accentColor
+                )
+            }
+
+            if (result.mandarinMeaning.isNotBlank()) {
+                HorizontalDivider(
+                    color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f),
+                    modifier = Modifier.padding(vertical = 2.dp)
+                )
+                Text(
+                    text = result.mandarinMeaning,
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+        }
     }
 }
 
 @Composable
-private fun TrilingualLexiconCard(
+private fun VoiceBadgeButton(
+    label: String,
+    isSpeaking: Boolean,
+    accent: Color,
+    onClick: () -> Unit,
+    testTag: String
+) {
+    Surface(
+        shape = RoundedCornerShape(999.dp),
+        color = if (isSpeaking) MaterialTheme.colorScheme.secondary else accent.copy(alpha = 0.14f),
+        modifier = Modifier
+            .minimumInteractiveComponentSize()
+            .clickable(onClick = onClick)
+            .testTag(testTag)
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(4.dp)
+        ) {
+            Icon(
+                imageVector = if (isSpeaking) Icons.Rounded.Stop else Icons.AutoMirrored.Rounded.VolumeUp,
+                contentDescription = stringResource(R.string.action_speak),
+                tint = if (isSpeaking) MaterialTheme.colorScheme.onSecondary else accent,
+                modifier = Modifier.size(16.dp)
+            )
+            Text(
+                text = label,
+                style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                color = if (isSpeaking) MaterialTheme.colorScheme.onSecondary else accent
+            )
+        }
+    }
+}
+
+@Composable
+private fun StandardLexiconCard(
     label: String,
     badgeText: String,
     accentColor: Color,
@@ -518,21 +790,13 @@ private fun TrilingualLexiconCard(
     phonetic: String?,
     meaning: String,
     isSpeaking: Boolean,
-    isHighlighted: Boolean,
     onSpeak: () -> Unit,
     testTag: String
 ) {
     Surface(
         shape = RoundedCornerShape(22.dp),
-        color = if (isHighlighted) {
-            MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.38f)
-        } else {
-            MaterialTheme.colorScheme.surface
-        },
-        border = BorderStroke(
-            width = if (isHighlighted) 1.5.dp else 1.dp,
-            color = if (isHighlighted) accentColor.copy(alpha = 0.4f) else MaterialTheme.colorScheme.outlineVariant
-        ),
+        color = MaterialTheme.colorScheme.surface,
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
         modifier = Modifier.fillMaxWidth()
     ) {
         Column(
@@ -548,10 +812,7 @@ private fun TrilingualLexiconCard(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    Surface(
-                        shape = RoundedCornerShape(8.dp),
-                        color = accentColor
-                    ) {
+                    Surface(shape = RoundedCornerShape(8.dp), color = accentColor) {
                         Text(
                             text = badgeText,
                             style = MaterialTheme.typography.labelSmall,
@@ -589,20 +850,14 @@ private fun TrilingualLexiconCard(
 
             Text(
                 text = headword,
-                style = if (isHighlighted) {
-                    MaterialTheme.typography.displayLarge
-                } else {
-                    MaterialTheme.typography.headlineMedium
-                },
+                style = MaterialTheme.typography.headlineMedium,
                 color = MaterialTheme.colorScheme.onSurface
             )
 
             if (!phonetic.isNullOrBlank()) {
                 Text(
                     text = phonetic,
-                    style = MaterialTheme.typography.titleMedium.copy(
-                        fontStyle = if (badgeText == "EN") FontStyle.Italic else FontStyle.Normal
-                    ),
+                    style = MaterialTheme.typography.titleMedium.copy(fontStyle = FontStyle.Italic),
                     color = accentColor
                 )
             }
@@ -626,12 +881,19 @@ private fun TrilingualLexiconCard(
 private fun ExampleSentenceCard(
     index: Int,
     example: ExampleSentence,
+    scriptMode: MandarinScriptMode,
     activeSpeakingKey: String?,
     slowMode: Boolean,
-    onSpeak: (text: String, langCode: String, key: String, slow: Boolean) -> Unit
+    onSpeak: (text: String, langCode: String, key: String, slow: Boolean) -> Unit,
+    onSpeakSequence: (segments: List<SpeechSegment>, key: String, slow: Boolean) -> Unit
 ) {
     val zhAccent = if (isSystemInDarkTheme()) LangMandarinDarkAccent else LangMandarinAccent
     val enAccent = if (isSystemInDarkTheme()) LangEnglishDarkAccent else LangEnglishAccent
+    val trad = example.traditionalHanzi.ifBlank { example.mandarinHanzi }
+    val simp = example.mandarinHanzi
+    val preferredText = if (scriptMode == MandarinScriptMode.SIMPLIFIED) simp else trad
+    val preferredLang = if (scriptMode == MandarinScriptMode.SIMPLIFIED) "zh-cn" else "zh-tw"
+    val seqKey = "ex_${index}_seq"
 
     Surface(
         shape = RoundedCornerShape(18.dp),
@@ -643,35 +905,95 @@ private fun ExampleSentenceCard(
             modifier = Modifier.padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
-            if (example.context.isNotBlank()) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                if (example.context.isNotBlank()) {
+                    Surface(
+                        shape = RoundedCornerShape(8.dp),
+                        color = MaterialTheme.colorScheme.surfaceContainerHigh
+                    ) {
+                        Text(
+                            text = example.context,
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
+                        )
+                    }
+                } else {
+                    Spacer(Modifier.width(1.dp))
+                }
+
+                // Auto-play full sentence in sequence
                 Surface(
-                    shape = RoundedCornerShape(8.dp),
-                    color = MaterialTheme.colorScheme.surfaceContainerHigh
+                    shape = RoundedCornerShape(999.dp),
+                    color = if (activeSpeakingKey == seqKey) {
+                        MaterialTheme.colorScheme.secondary
+                    } else {
+                        MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.65f)
+                    },
+                    modifier = Modifier
+                        .minimumInteractiveComponentSize()
+                        .clickable {
+                            onSpeakSequence(
+                                listOf(
+                                    SpeechSegment(preferredText, preferredLang),
+                                    SpeechSegment(example.indonesian, "id"),
+                                    SpeechSegment(example.english, "en")
+                                ),
+                                seqKey,
+                                slowMode
+                            )
+                        }
                 ) {
-                    Text(
-                        text = example.context,
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
-                    )
+                    Row(
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        Icon(
+                            imageVector = if (activeSpeakingKey == seqKey) Icons.Rounded.Stop else Icons.Rounded.PlayArrow,
+                            contentDescription = stringResource(R.string.action_play_sentence),
+                            tint = if (activeSpeakingKey == seqKey) MaterialTheme.colorScheme.onSecondary else MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.size(16.dp)
+                        )
+                        Text(
+                            text = stringResource(R.string.action_play_sentence),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = if (activeSpeakingKey == seqKey) MaterialTheme.colorScheme.onSecondary else MaterialTheme.colorScheme.primary
+                        )
+                    }
                 }
             }
 
-            // Mandarin line
+            // Taiwan / Mandarin line
+            val subLine = buildString {
+                if (scriptMode == MandarinScriptMode.BOTH && trad != simp) {
+                    appendLine("简体: $simp")
+                }
+                if (scriptMode != MandarinScriptMode.SIMPLIFIED && example.zhuyin.isNotBlank()) {
+                    appendLine(example.zhuyin)
+                }
+                if (example.mandarinPinyin.isNotBlank()) {
+                    append(example.mandarinPinyin)
+                }
+            }.trim()
+
             ExampleLangRow(
-                tag = "中文",
+                tag = if (scriptMode == MandarinScriptMode.SIMPLIFIED) "简体" else "台灣",
                 accent = zhAccent,
-                text = example.mandarinHanzi,
-                subText = example.mandarinPinyin,
+                text = preferredText,
+                subText = subLine.ifBlank { null },
                 isSpeaking = activeSpeakingKey == "ex_${index}_zh",
                 onSpeak = {
-                    onSpeak(example.mandarinHanzi, "zh", "ex_${index}_zh", slowMode)
+                    onSpeak(preferredText, preferredLang, "ex_${index}_zh", slowMode)
                 }
             )
 
             HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
 
-            // Indonesian line
             ExampleLangRow(
                 tag = "ID",
                 accent = LangIndonesianAccent,
@@ -685,7 +1007,6 @@ private fun ExampleSentenceCard(
 
             HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
 
-            // English line
             ExampleLangRow(
                 tag = "EN",
                 accent = enAccent,
@@ -728,7 +1049,7 @@ private fun ExampleLangRow(
             Text(
                 text = text,
                 style = MaterialTheme.typography.bodyMedium.copy(
-                    fontWeight = if (tag == "中文") FontWeight.Medium else FontWeight.Normal
+                    fontWeight = if (tag == "台灣" || tag == "简体") FontWeight.Medium else FontWeight.Normal
                 ),
                 color = MaterialTheme.colorScheme.onSurface
             )
@@ -769,7 +1090,7 @@ private fun DictionaryIdleContent(onSelectSuggestion: (String) -> Unit) {
             shape = RoundedCornerShape(24.dp),
             border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
             color = MaterialTheme.colorScheme.surface,
-            modifier = Modifier.fillMaxWidth(0.78f)
+            modifier = Modifier.fillMaxWidth(0.76f)
         ) {
             AsyncImage(
                 model = R.drawable.img_empty_dictionary,

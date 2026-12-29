@@ -60,6 +60,7 @@ import coil.compose.AsyncImage
 import com.example.R
 import com.example.data.HistoryEntryItem
 import com.example.data.HistoryUiState
+import com.example.data.MandarinScriptMode
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -67,6 +68,7 @@ import java.util.Locale
 @Composable
 fun HistoryScreen(
     historyState: HistoryUiState,
+    scriptMode: MandarinScriptMode,
     activeSpeakingKey: String?,
     slowMode: Boolean,
     onOpenEntry: (HistoryEntryItem) -> Unit,
@@ -90,6 +92,8 @@ fun HistoryScreen(
                     entry.query.lowercase().contains(needle) ||
                     entry.indonesianWord.lowercase().contains(needle) ||
                     entry.mandarinHanzi.contains(needle) ||
+                    entry.traditionalHanzi.contains(needle) ||
+                    entry.zhuyin.contains(needle) ||
                     entry.mandarinPinyin.lowercase().contains(needle) ||
                     entry.englishWord.lowercase().contains(needle)
                 matchesSaved && matchesQuery
@@ -268,17 +272,19 @@ fun HistoryScreen(
                             modifier = Modifier.fillMaxSize()
                         ) {
                             items(filteredItems, key = { it.id }) { entry ->
+                                val zhText = if (scriptMode == MandarinScriptMode.SIMPLIFIED) {
+                                    entry.mandarinHanzi
+                                } else {
+                                    entry.traditionalHanzi.ifBlank { entry.mandarinHanzi }
+                                }
+                                val zhLang = if (scriptMode == MandarinScriptMode.SIMPLIFIED) "zh-cn" else "zh-tw"
                                 HistoryEntryCard(
                                     entry = entry,
+                                    scriptMode = scriptMode,
                                     isSpeaking = activeSpeakingKey == "hist_${entry.id}",
                                     onOpen = { onOpenEntry(entry) },
                                     onSpeak = {
-                                        onSpeak(
-                                            entry.mandarinHanzi,
-                                            "zh",
-                                            "hist_${entry.id}",
-                                            slowMode
-                                        )
+                                        onSpeak(zhText, zhLang, "hist_${entry.id}", slowMode)
                                     },
                                     onToggleBookmark = {
                                         onToggleBookmark(entry.id, entry.bookmarked)
@@ -298,6 +304,7 @@ fun HistoryScreen(
 @Composable
 private fun HistoryEntryCard(
     entry: HistoryEntryItem,
+    scriptMode: MandarinScriptMode,
     isSpeaking: Boolean,
     onOpen: () -> Unit,
     onSpeak: () -> Unit,
@@ -307,6 +314,16 @@ private fun HistoryEntryCard(
     val dateLabel = remember(entry.updatedAtMillis, entry.createdAtMillis) {
         val millis = if (entry.updatedAtMillis > 0L) entry.updatedAtMillis else entry.createdAtMillis
         SimpleDateFormat("dd MMM · HH:mm", Locale.forLanguageTag("id-ID")).format(Date(millis))
+    }
+    val displayHanzi = if (scriptMode == MandarinScriptMode.SIMPLIFIED) {
+        entry.mandarinHanzi
+    } else {
+        entry.traditionalHanzi.ifBlank { entry.mandarinHanzi }
+    }
+    val phonetic = when (scriptMode) {
+        MandarinScriptMode.SIMPLIFIED -> entry.mandarinPinyin
+        MandarinScriptMode.TAIWAN -> entry.zhuyin.ifBlank { entry.mandarinPinyin }
+        MandarinScriptMode.BOTH -> listOf(entry.zhuyin, entry.mandarinPinyin).filter { it.isNotBlank() }.joinToString(" · ")
     }
 
     Surface(
@@ -338,13 +355,13 @@ private fun HistoryEntryCard(
                         horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
                         Text(
-                            text = entry.mandarinHanzi,
+                            text = displayHanzi,
                             style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold),
                             color = MaterialTheme.colorScheme.primary
                         )
-                        if (entry.mandarinPinyin.isNotBlank()) {
+                        if (phonetic.isNotBlank()) {
                             Text(
-                                text = entry.mandarinPinyin,
+                                text = phonetic,
                                 style = MaterialTheme.typography.labelMedium,
                                 color = MaterialTheme.colorScheme.secondary,
                                 maxLines = 1,

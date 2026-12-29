@@ -33,6 +33,9 @@ class TriKataRepository(
                 mandarinHanzi = result.mandarinHanzi.ifBlank { result.query }.take(120),
                 mandarinPinyin = result.mandarinPinyin.take(200),
                 mandarinMeaning = result.mandarinMeaning.take(600),
+                traditionalHanzi = result.traditionalHanzi.ifBlank { result.mandarinHanzi }.take(120),
+                zhuyin = result.zhuyin.take(200),
+                taiwanNote = result.taiwanNote.take(800),
                 englishWord = result.englishWord.ifBlank { result.query }.take(120),
                 englishIpa = result.englishIpa.take(120),
                 englishMeaning = result.englishMeaning.take(600),
@@ -133,8 +136,11 @@ class TriKataRepository(
         indonesianWord = indonesianWord,
         indonesianMeaning = indonesianMeaning,
         mandarinHanzi = mandarinHanzi,
+        traditionalHanzi = traditionalHanzi.ifBlank { mandarinHanzi },
         mandarinPinyin = mandarinPinyin,
+        zhuyin = zhuyin,
         mandarinMeaning = mandarinMeaning,
+        taiwanNote = taiwanNote,
         englishWord = englishWord,
         englishIpa = englishIpa,
         englishMeaning = englishMeaning,
@@ -176,7 +182,9 @@ class TriKataRepository(
                 JSONObject().apply {
                     put("indonesian", item.indonesian.take(400))
                     put("mandarinHanzi", item.mandarinHanzi.take(400))
+                    put("traditionalHanzi", item.traditionalHanzi.take(400))
                     put("mandarinPinyin", item.mandarinPinyin.take(400))
+                    put("zhuyin", item.zhuyin.take(400))
                     put("english", item.english.take(400))
                     put("context", item.context.take(80))
                 }
@@ -189,10 +197,14 @@ class TriKataRepository(
         val array = JSONArray(raw)
         (0 until array.length()).mapNotNull { idx ->
             val obj = array.optJSONObject(idx) ?: return@mapNotNull null
+            val simp = obj.optString("mandarinHanzi", "")
+            val trad = obj.optString("traditionalHanzi", simp).ifBlank { simp }
             ExampleSentence(
                 indonesian = obj.optString("indonesian", ""),
-                mandarinHanzi = obj.optString("mandarinHanzi", ""),
+                mandarinHanzi = simp,
+                traditionalHanzi = trad,
                 mandarinPinyin = obj.optString("mandarinPinyin", ""),
+                zhuyin = obj.optString("zhuyin", ""),
                 english = obj.optString("english", ""),
                 context = obj.optString("context", "")
             )

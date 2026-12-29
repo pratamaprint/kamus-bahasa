@@ -23,11 +23,13 @@
     <string name="retry">Coba Lagi</string>
 
     <string name="lang_indonesian">Indonesia</string>
-    <string name="lang_mandarin">Mandarin</string>
+    <string name="lang_mandarin">Mandarin (简体)</string>
+    <string name="lang_taiwan">Mandarin Taiwan (繁體 · 注音)</string>
     <string name="lang_english">Inggris</string>
 
     <string name="section_examples">Contoh Kalimat</string>
     <string name="section_nuance">Catatan Pemakaian</string>
+    <string name="section_taiwan_note">Istilah &amp; Nuansa Taiwan</string>
     <string name="section_synonyms">Kata Terkait</string>
     <string name="action_practice_chat">Latih di Obrolan</string>
     <string name="action_bookmark">Simpan kosakata</string>
@@ -36,6 +38,12 @@
     <string name="action_speak">Dengarkan pelafalan</string>
     <string name="action_stop_speak">Hentikan pelafalan</string>
     <string name="action_slow_mode">Mode pelan</string>
+    <string name="action_auto_voice">Auto Suara</string>
+    <string name="action_play_all">Putar semua</string>
+    <string name="action_play_sentence">Putar kalimat</string>
+    <string name="action_voice_input">Input suara</string>
+    <string name="voice_input_unavailable">Pengenalan suara tidak tersedia di perangkat ini.</string>
+    <string name="api_key_missing_banner">GEMINI_API_KEY belum diatur. Tambahkan melalui panel Secrets di AI Studio agar kamus &amp; obrolan Gemini aktif.</string>
     <string name="action_sign_out">Keluar</string>
 
     <string name="tutor_title">Tutor TriKata</string>

@@ -55,6 +55,7 @@ import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import com.example.R
 import com.example.core.SpeechHelper
+import com.example.core.SpeechSegment
 import com.example.data.TriKataAiService
 import com.example.data.TriKataRepository
 import com.example.data.local.TriKataDatabase
@@ -131,6 +132,8 @@ fun TriKataApp() {
     val isTutorResponding by viewModel.isTutorResponding.collectAsStateWithLifecycle()
     val streamingTutorText by viewModel.streamingTutorText.collectAsStateWithLifecycle()
     val tutorError by viewModel.tutorError.collectAsStateWithLifecycle()
+    val scriptMode by viewModel.scriptMode.collectAsStateWithLifecycle()
+    val autoVoiceEnabled by viewModel.autoVoiceEnabled.collectAsStateWithLifecycle()
     val slowMode by viewModel.slowMode.collectAsStateWithLifecycle()
     val activeSpeakingKey by speechHelper.activeSpeakingKey.collectAsStateWithLifecycle()
 
@@ -143,7 +146,18 @@ fun TriKataApp() {
         }
     }
 
-    // Return to Kamus tab on system Back from secondary tabs
+    LaunchedEffect(viewModel, slowMode) {
+        viewModel.autoSpeakEvent.collect { payload ->
+            speechHelper.speakSequence(
+                segments = payload.segments,
+                key = payload.key,
+                slowMode = slowMode,
+                toggleIfActive = false,
+                onUnavailable = { /* Silently ignore auto-voice if TTS pack missing */ }
+            )
+        }
+    }
+
     BackHandler(enabled = selectedTab != AppTab.DICTIONARY) {
         speechHelper.stop()
         viewModel.selectTab(AppTab.DICTIONARY)
@@ -153,6 +167,15 @@ fun TriKataApp() {
         speechHelper.speak(
             text = text,
             languageCode = langCode,
+            key = key,
+            slowMode = slow,
+            onUnavailable = { viewModel.emitToast(ttsUnavailableText) }
+        )
+    }
+
+    val onSpeakSequence: (List<SpeechSegment>, String, Boolean) -> Unit = { segments, key, slow ->
+        speechHelper.speakSequence(
+            segments = segments,
             key = key,
             slowMode = slow,
             onUnavailable = { viewModel.emitToast(ttsUnavailableText) }
@@ -278,15 +301,21 @@ fun TriKataApp() {
                             DictionaryScreen(
                                 searchQuery = searchQuery,
                                 dictionaryState = dictionaryState,
+                                scriptMode = scriptMode,
+                                autoVoiceEnabled = autoVoiceEnabled,
                                 activeSpeakingKey = activeSpeakingKey,
                                 slowMode = slowMode,
+                                isApiKeyConfigured = viewModel.isApiKeyConfigured,
                                 onQueryChange = viewModel::updateSearchQuery,
                                 onSearch = { query ->
                                     speechHelper.stop()
                                     viewModel.searchWord(query)
                                 },
+                                onScriptModeChange = viewModel::setScriptMode,
                                 onToggleSlowMode = viewModel::toggleSlowMode,
+                                onToggleAutoVoice = viewModel::toggleAutoVoice,
                                 onSpeak = onSpeak,
+                                onSpeakSequence = onSpeakSequence,
                                 onToggleBookmark = viewModel::toggleBookmark,
                                 onPracticeInChat = { result ->
                                     speechHelper.stop()
@@ -305,6 +334,9 @@ fun TriKataApp() {
                                 tutorError = tutorError,
                                 activeSpeakingKey = activeSpeakingKey,
                                 slowMode = slowMode,
+                                autoVoiceEnabled = autoVoiceEnabled,
+                                scriptMode = scriptMode,
+                                isApiKeyConfigured = viewModel.isApiKeyConfigured,
                                 onInputChange = viewModel::updateTutorInput,
                                 onSendMessage = { msg, topic ->
                                     viewModel.sendTutorMessage(msg, topic)
@@ -314,6 +346,9 @@ fun TriKataApp() {
                                     viewModel.clearTutorChat()
                                 },
                                 onDismissError = viewModel::dismissTutorError,
+                                onToggleAutoVoice = viewModel::toggleAutoVoice,
+                                onScriptModeChange = viewModel::setScriptMode,
+                                onToast = viewModel::emitToast,
                                 onSpeak = onSpeak
                             )
                         }
@@ -321,6 +356,7 @@ fun TriKataApp() {
                         AppTab.HISTORY -> {
                             HistoryScreen(
                                 historyState = historyState,
+                                scriptMode = scriptMode,
                                 activeSpeakingKey = activeSpeakingKey,
                                 slowMode = slowMode,
                                 onOpenEntry = { entry ->

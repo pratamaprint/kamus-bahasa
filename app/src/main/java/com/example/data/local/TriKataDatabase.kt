@@ -10,6 +10,8 @@ import androidx.room.PrimaryKey
 import androidx.room.Query
 import androidx.room.Room
 import androidx.room.RoomDatabase
+import androidx.room.migration.Migration
+import androidx.sqlite.db.SupportSQLiteDatabase
 import kotlinx.coroutines.flow.Flow
 
 @Entity(tableName = "history_entries")
@@ -22,6 +24,9 @@ data class HistoryEntity(
     val mandarinHanzi: String,
     val mandarinPinyin: String,
     val mandarinMeaning: String,
+    val traditionalHanzi: String,
+    val zhuyin: String,
+    val taiwanNote: String,
     val englishWord: String,
     val englishIpa: String,
     val englishMeaning: String,
@@ -76,7 +81,7 @@ interface TriKataDao {
 
 @Database(
     entities = [HistoryEntity::class, ChatMessageEntity::class],
-    version = 1,
+    version = 2,
     exportSchema = false
 )
 abstract class TriKataDatabase : RoomDatabase() {
@@ -86,13 +91,24 @@ abstract class TriKataDatabase : RoomDatabase() {
         @Volatile
         private var INSTANCE: TriKataDatabase? = null
 
+        private val MIGRATION_1_2 = object : Migration(1, 2) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE history_entries ADD COLUMN traditionalHanzi TEXT NOT NULL DEFAULT ''")
+                db.execSQL("ALTER TABLE history_entries ADD COLUMN zhuyin TEXT NOT NULL DEFAULT ''")
+                db.execSQL("ALTER TABLE history_entries ADD COLUMN taiwanNote TEXT NOT NULL DEFAULT ''")
+            }
+        }
+
         fun getInstance(context: Context): TriKataDatabase {
             return INSTANCE ?: synchronized(this) {
                 INSTANCE ?: Room.databaseBuilder(
                     context.applicationContext,
                     TriKataDatabase::class.java,
                     "trikata_local.db"
-                ).build().also { INSTANCE = it }
+                )
+                    .addMigrations(MIGRATION_1_2)
+                    .build()
+                    .also { INSTANCE = it }
             }
         }
     }
