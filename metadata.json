@@ -1,0 +1,6 @@
+{
+  "name": "TriKata",
+  "description": "Kamus pintar real-time Bahasa Indonesia, Mandarin, dan Inggris dengan contoh kalimat, pelafalan audio, riwayat pencarian, dan tutor obrolan AI.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

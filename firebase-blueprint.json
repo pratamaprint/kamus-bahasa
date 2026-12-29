@@ -1,0 +1,142 @@
+{
+  "entities": {
+    "HistoryEntry": {
+      "title": "HistoryEntry",
+      "description": "A trilingual dictionary search entry saved to the user's cloud history and optionally bookmarked.",
+      "type": "object",
+      "properties": {
+        "query": {
+          "type": "string",
+          "description": "Original word or phrase searched by the user (1..120 chars)."
+        },
+        "detectedLanguage": {
+          "type": "string",
+          "enum": ["id", "zh", "en"],
+          "description": "Detected source language code."
+        },
+        "indonesianWord": {
+          "type": "string",
+          "description": "Indonesian headword or natural phrase."
+        },
+        "indonesianMeaning": {
+          "type": "string",
+          "description": "Concise definition or explanation in Indonesian."
+        },
+        "mandarinHanzi": {
+          "type": "string",
+          "description": "Simplified Chinese characters (Hanzi)."
+        },
+        "mandarinPinyin": {
+          "type": "string",
+          "description": "Pinyin pronunciation with tone marks."
+        },
+        "mandarinMeaning": {
+          "type": "string",
+          "description": "Concise usage/meaning explanation for Mandarin."
+        },
+        "englishWord": {
+          "type": "string",
+          "description": "English headword or natural phrase."
+        },
+        "englishIpa": {
+          "type": "string",
+          "description": "IPA phonetic transcription for English."
+        },
+        "englishMeaning": {
+          "type": "string",
+          "description": "Concise English meaning or usage note."
+        },
+        "partOfSpeech": {
+          "type": "string",
+          "description": "Grammatical category (e.g., Kata benda / 名词 / Noun)."
+        },
+        "nuanceNote": {
+          "type": "string",
+          "description": "Practical cultural or usage tip in Indonesian."
+        },
+        "synonyms": {
+          "type": "array",
+          "description": "Up to 10 concise related words or expressions."
+        },
+        "examples": {
+          "type": "array",
+          "description": "Up to 5 trilingual example sentence objects."
+        },
+        "bookmarked": {
+          "type": "boolean",
+          "description": "Whether the user bookmarked this vocabulary item."
+        },
+        "searchCount": {
+          "type": "integer",
+          "description": "Number of times this entry was searched."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Creation timestamp set via FieldValue.serverTimestamp()."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Last update timestamp set via FieldValue.serverTimestamp()."
+        }
+      },
+      "required": [
+        "query",
+        "detectedLanguage",
+        "indonesianWord",
+        "indonesianMeaning",
+        "mandarinHanzi",
+        "mandarinPinyin",
+        "mandarinMeaning",
+        "englishWord",
+        "englishIpa",
+        "englishMeaning",
+        "partOfSpeech",
+        "nuanceNote",
+        "synonyms",
+        "examples",
+        "bookmarked",
+        "searchCount",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "ChatMessage": {
+      "title": "ChatMessage",
+      "description": "A single message turn in the user's interactive trilingual AI tutor conversation.",
+      "type": "object",
+      "properties": {
+        "role": {
+          "type": "string",
+          "enum": ["user", "model"],
+          "description": "Sender role in the conversation."
+        },
+        "text": {
+          "type": "string",
+          "description": "Message body (1..4000 chars)."
+        },
+        "topic": {
+          "type": "string",
+          "description": "Optional learning topic tag (0..80 chars)."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Message timestamp set via FieldValue.serverTimestamp()."
+        }
+      },
+      "required": ["role", "text", "topic", "createdAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}/history/{entryId}": {
+      "schema": { "$ref": "#/entities/HistoryEntry" },
+      "description": "User-scoped dictionary search history and bookmarked vocabulary entries."
+    },
+    "/users/{userId}/chat_messages/{messageId}": {
+      "schema": { "$ref": "#/entities/ChatMessage" },
+      "description": "User-scoped interactive AI tutor chat messages."
+    }
+  }
+}

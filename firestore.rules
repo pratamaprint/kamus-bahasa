@@ -1,0 +1,133 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isValidString(val, minLen, maxLen) {
+      return val is string && val.size() >= minLen && val.size() <= maxLen;
+    }
+
+    function isValidHistoryEntry(data) {
+      return isValidString(data.query, 1, 120) &&
+             data.detectedLanguage in ['id', 'zh', 'en'] &&
+             isValidString(data.indonesianWord, 1, 120) &&
+             isValidString(data.indonesianMeaning, 0, 600) &&
+             isValidString(data.mandarinHanzi, 1, 120) &&
+             isValidString(data.mandarinPinyin, 0, 200) &&
+             isValidString(data.mandarinMeaning, 0, 600) &&
+             isValidString(data.englishWord, 1, 120) &&
+             isValidString(data.englishIpa, 0, 120) &&
+             isValidString(data.englishMeaning, 0, 600) &&
+             isValidString(data.partOfSpeech, 0, 60) &&
+             isValidString(data.nuanceNote, 0, 1000) &&
+             data.synonyms is list &&
+             data.synonyms.size() <= 10 &&
+             (data.synonyms.size() == 0 || data.synonyms[0] is string) &&
+             data.examples is list &&
+             data.examples.size() <= 5 &&
+             (data.examples.size() == 0 || data.examples[0] is map) &&
+             data.bookmarked is bool &&
+             data.searchCount is int &&
+             data.searchCount >= 1 &&
+             data.searchCount <= 100000 &&
+             data.createdAt is timestamp &&
+             data.createdAt <= request.time &&
+             data.updatedAt is timestamp &&
+             data.updatedAt <= request.time;
+    }
+
+    function isValidChatMessage(data) {
+      return data.role in ['user', 'model'] &&
+             isValidString(data.text, 1, 4000) &&
+             isValidString(data.topic, 0, 80) &&
+             data.createdAt is timestamp &&
+             data.createdAt <= request.time;
+    }
+
+    match /users/{userId}/history/{entryId} {
+      allow list: if isOwner(userId);
+      allow get: if isOwner(userId) && isValidId(entryId);
+
+      allow create: if isOwner(userId) &&
+                       isValidId(entryId) &&
+                       incoming().keys().hasAll([
+                         'query', 'detectedLanguage',
+                         'indonesianWord', 'indonesianMeaning',
+                         'mandarinHanzi', 'mandarinPinyin', 'mandarinMeaning',
+                         'englishWord', 'englishIpa', 'englishMeaning',
+                         'partOfSpeech', 'nuanceNote',
+                         'synonyms', 'examples',
+                         'bookmarked', 'searchCount',
+                         'createdAt', 'updatedAt'
+                       ]) &&
+                       incoming().keys().hasOnly([
+                         'query', 'detectedLanguage',
+                         'indonesianWord', 'indonesianMeaning',
+                         'mandarinHanzi', 'mandarinPinyin', 'mandarinMeaning',
+                         'englishWord', 'englishIpa', 'englishMeaning',
+                         'partOfSpeech', 'nuanceNote',
+                         'synonyms', 'examples',
+                         'bookmarked', 'searchCount',
+                         'createdAt', 'updatedAt'
+                       ]) &&
+                       isValidHistoryEntry(incoming());
+
+      allow update: if isOwner(userId) &&
+                       isValidId(entryId) &&
+                       isValidHistoryEntry(incoming()) &&
+                       incoming().createdAt == existing().createdAt &&
+                       (
+                         incoming().diff(existing()).affectedKeys().hasOnly(['bookmarked', 'updatedAt']) ||
+                         incoming().diff(existing()).affectedKeys().hasOnly([
+                           'query', 'detectedLanguage',
+                           'indonesianWord', 'indonesianMeaning',
+                           'mandarinHanzi', 'mandarinPinyin', 'mandarinMeaning',
+                           'englishWord', 'englishIpa', 'englishMeaning',
+                           'partOfSpeech', 'nuanceNote',
+                           'synonyms', 'examples',
+                           'searchCount', 'updatedAt'
+                         ])
+                       );
+
+      allow delete: if isOwner(userId) && isValidId(entryId);
+    }
+
+    match /users/{userId}/chat_messages/{messageId} {
+      allow list: if isOwner(userId);
+      allow get: if isOwner(userId) && isValidId(messageId);
+
+      allow create: if isOwner(userId) &&
+                       isValidId(messageId) &&
+                       incoming().keys().hasAll(['role', 'text', 'topic', 'createdAt']) &&
+                       incoming().keys().hasOnly(['role', 'text', 'topic', 'createdAt']) &&
+                       isValidChatMessage(incoming());
+
+      allow update: if false;
+
+      allow delete: if isOwner(userId) && isValidId(messageId);
+    }
+  }
+}

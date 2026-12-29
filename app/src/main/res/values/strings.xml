@@ -1,0 +1,81 @@
+<resources>
+    <string name="app_name">TriKata</string>
+    <string name="app_tagline">Kamus Real-Time · Indonesia · Mandarin · Inggris</string>
+    <string name="auth_title">Belajar Tiga Bahasa Secara Alami</string>
+    <string name="auth_subtitle">Kamus online real-time dengan contoh kalimat, pelafalan audio, riwayat tersinkronisasi, dan tutor obrolan interaktif bertenaga AI.</string>
+    <string name="auth_sign_in_google">Masuk dengan Google</string>
+    <string name="auth_feature_realtime">Pencarian real-time ID · 中文 · EN</string>
+    <string name="auth_feature_audio">Pelafalan audio &amp; mode pelan Mandarin</string>
+    <string name="auth_feature_tutor">Tutor obrolan interaktif alami</string>
+    <string name="auth_feature_history">Riwayat &amp; kosakata tersimpan di cloud</string>
+
+    <string name="nav_dictionary">Kamus</string>
+    <string name="nav_tutor">Tutor</string>
+    <string name="nav_history">Riwayat</string>
+
+    <string name="search_placeholder">Cari kata atau frasa (ID, 中文, EN)…</string>
+    <string name="search_button">Cari</string>
+    <string name="search_clear">Hapus teks</string>
+    <string name="search_hint_title">Mulai Jelajahi Bahasa</string>
+    <string name="search_hint_subtitle">Ketik kata dalam Bahasa Indonesia, Mandarin (Hanzi atau Pinyin), maupun Bahasa Inggris untuk terjemahan, contoh kalimat, dan pelafalan instan.</string>
+    <string name="search_suggestions_label">Coba cari sekarang</string>
+    <string name="loading_dictionary">Menerjemahkan secara real-time…</string>
+    <string name="retry">Coba Lagi</string>
+
+    <string name="lang_indonesian">Indonesia</string>
+    <string name="lang_mandarin">Mandarin</string>
+    <string name="lang_english">Inggris</string>
+
+    <string name="section_examples">Contoh Kalimat</string>
+    <string name="section_nuance">Catatan Pemakaian</string>
+    <string name="section_synonyms">Kata Terkait</string>
+    <string name="action_practice_chat">Latih di Obrolan</string>
+    <string name="action_bookmark">Simpan kosakata</string>
+    <string name="action_unbookmark">Hapus dari tersimpan</string>
+    <string name="action_copy">Salin</string>
+    <string name="action_speak">Dengarkan pelafalan</string>
+    <string name="action_stop_speak">Hentikan pelafalan</string>
+    <string name="action_slow_mode">Mode pelan</string>
+    <string name="action_sign_out">Keluar</string>
+
+    <string name="tutor_title">Tutor TriKata</string>
+    <string name="tutor_subtitle">Latihan percakapan alami ID · 中文 · EN</string>
+    <string name="tutor_input_placeholder">Tulis pesan atau tanya kosakata…</string>
+    <string name="tutor_send">Kirim</string>
+    <string name="tutor_clear_title">Mulai obrolan baru?</string>
+    <string name="tutor_clear_body">Riwayat percakapan saat ini akan dihapus agar Anda dapat memulai topik latihan baru.</string>
+    <string name="tutor_clear_confirm">Hapus Obrolan</string>
+    <string name="tutor_clear_cancel">Batal</string>
+    <string name="tutor_welcome_title">Halo! Siap Berlatih?</string>
+    <string name="tutor_welcome_subtitle">Ajak mengobrol dalam Bahasa Indonesia, Mandarin, atau Inggris. Saya akan menjawab secara alami beserta Pinyin, terjemahan, dan koreksi ramah.</string>
+
+    <string name="history_title">Riwayat &amp; Tersimpan</string>
+    <string name="history_filter_all">Semua</string>
+    <string name="history_filter_saved">Tersimpan</string>
+    <string name="history_search_placeholder">Filter riwayat pencarian…</string>
+    <string name="history_empty_title">Belum Ada Riwayat Pencarian</string>
+    <string name="history_empty_subtitle">Setiap kata yang Anda cari di kamus akan tersimpan otomatis di sini beserta contoh kalimat dan pelafalan audio.</string>
+    <string name="history_saved_empty_title">Belum Ada Kosakata Tersimpan</string>
+    <string name="history_saved_empty_subtitle">Ketuk ikon penanda pada hasil kamus untuk menyimpan kata penting agar mudah dipelajari kembali.</string>
+    <string name="history_delete">Hapus riwayat</string>
+    <string name="history_clear_all">Hapus Semua</string>
+    <string name="history_clear_title">Hapus semua riwayat?</string>
+    <string name="history_clear_body">Semua catatan pencarian yang tidak ditandai tersimpan akan dihapus. Kosakata bertanda simpan tetap aman.</string>
+
+    <string name="copied_toast">Disalin ke papan klip</string>
+    <string name="saved_toast">Disimpan ke daftar kosakata</string>
+    <string name="removed_toast">Dihapus dari tersimpan</string>
+    <string name="tts_unavailable">Suara bahasa ini belum tersedia di perangkat Anda.</string>
+    <string name="error_empty_query">Masukkan kata atau frasa yang ingin dicari.</string>
+    <string name="error_timeout">Waktu koneksi habis. Periksa internet lalu coba kembali.</string>
+    <string name="sign_out_title">Keluar dari akun?</string>
+    <string name="sign_out_body">Riwayat dan kosakata Anda tetap aman di cloud dan akan muncul kembali saat Anda masuk lagi.</string>
+    <string name="cd_app_logo">Logo TriKata</string>
+    <string name="cd_hero_banner">Ilustrasi kamus tiga bahasa TriKata</string>
+    <string name="cd_empty_illustration">Ilustrasi buku kamus terbuka</string>
+    <string name="cd_profile_menu">Menu akun</string>
+    <string name="cd_clear_chat">Hapus riwayat obrolan</string>
+    <string name="cd_speak_zh">Putar pelafalan Mandarin</string>
+    <string name="cd_speak_en">Putar pelafalan Inggris</string>
+    <string name="cd_speak_id">Putar pelafalan Indonesia</string>
+</resources>
