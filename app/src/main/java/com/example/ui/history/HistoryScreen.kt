@@ -58,10 +58,10 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
 import com.example.R
-import com.example.data.HistoryEntryDoc
+import com.example.data.HistoryEntryItem
 import com.example.data.HistoryUiState
-import com.google.firebase.Timestamp
 import java.text.SimpleDateFormat
+import java.util.Date
 import java.util.Locale
 
 @Composable
@@ -69,7 +69,7 @@ fun HistoryScreen(
     historyState: HistoryUiState,
     activeSpeakingKey: String?,
     slowMode: Boolean,
-    onOpenEntry: (HistoryEntryDoc) -> Unit,
+    onOpenEntry: (HistoryEntryItem) -> Unit,
     onToggleBookmark: (entryId: String, current: Boolean) -> Unit,
     onDeleteEntry: (entryId: String) -> Unit,
     onClearUnbookmarked: () -> Unit,
@@ -297,16 +297,16 @@ fun HistoryScreen(
 
 @Composable
 private fun HistoryEntryCard(
-    entry: HistoryEntryDoc,
+    entry: HistoryEntryItem,
     isSpeaking: Boolean,
     onOpen: () -> Unit,
     onSpeak: () -> Unit,
     onToggleBookmark: () -> Unit,
     onDelete: () -> Unit
 ) {
-    val dateLabel = remember(entry.updatedAt, entry.createdAt) {
-        val ts = entry.updatedAt ?: entry.createdAt ?: Timestamp.now()
-        SimpleDateFormat("dd MMM · HH:mm", Locale.forLanguageTag("id-ID")).format(ts.toDate())
+    val dateLabel = remember(entry.updatedAtMillis, entry.createdAtMillis) {
+        val millis = if (entry.updatedAtMillis > 0L) entry.updatedAtMillis else entry.createdAtMillis
+        SimpleDateFormat("dd MMM · HH:mm", Locale.forLanguageTag("id-ID")).format(Date(millis))
     }
 
     Surface(

@@ -57,7 +57,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.example.R
 import com.example.data.ChatListUiState
-import com.example.data.ChatMessageDoc
+import com.example.data.ChatMessageItem
 import com.example.data.SamplePrompts
 
 private val CJK_REGEX = Regex("[\\u4E00-\\u9FFF]+")
@@ -243,7 +243,7 @@ fun TutorScreen(
                         ) {
                             items(
                                 items = messages,
-                                key = { it.id.ifBlank { "${it.role}_${it.hashCode()}" } }
+                                key = { it.id }
                             ) { msg ->
                                 ChatBubble(
                                     message = msg,
@@ -401,7 +401,7 @@ private fun TutorEmptyWelcome() {
 
 @Composable
 private fun ChatBubble(
-    message: ChatMessageDoc,
+    message: ChatMessageItem,
     activeSpeakingKey: String?,
     slowMode: Boolean,
     onSpeak: (text: String, langCode: String, key: String, slow: Boolean) -> Unit

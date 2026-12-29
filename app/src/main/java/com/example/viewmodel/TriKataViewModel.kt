@@ -4,15 +4,13 @@ import android.util.Log
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.data.ChatListUiState
-import com.example.data.ChatMessageDoc
 import com.example.data.DictionaryResult
 import com.example.data.DictionaryUiState
-import com.example.data.HistoryEntryDoc
+import com.example.data.HistoryEntryItem
 import com.example.data.HistoryUiState
 import com.example.data.TriKataAiService
 import com.example.data.TriKataRepository
 import com.example.data.toDictionaryResult
-import com.google.firebase.firestore.FirebaseFirestoreException
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.flow.MutableSharedFlow
@@ -30,8 +28,7 @@ enum class AppTab { DICTIONARY, TUTOR, HISTORY }
 
 class TriKataViewModel(
     private val repository: TriKataRepository,
-    private val aiService: TriKataAiService,
-    private val currentUserId: String
+    private val aiService: TriKataAiService
 ) : ViewModel() {
 
     private val _selectedTab = MutableStateFlow(AppTab.DICTIONARY)
@@ -61,16 +58,12 @@ class TriKataViewModel(
     private val _toastEvent = MutableSharedFlow<String>(extraBufferCapacity = 4)
     val toastEvent = _toastEvent.asSharedFlow()
 
-    val historyState: StateFlow<HistoryUiState> = repository.observeHistory(currentUserId)
-        .map<List<HistoryEntryDoc>, HistoryUiState> { HistoryUiState.Success(it) }
+    val historyState: StateFlow<HistoryUiState> = repository.observeHistory()
+        .map<List<HistoryEntryItem>, HistoryUiState> { HistoryUiState.Success(it) }
         .catch { error ->
-            val firestoreError = generateSequence(error) { it.cause }
-                .filterIsInstance<FirebaseFirestoreException>()
-                .firstOrNull()
-            if (firestoreError == null && error is CancellationException) throw error
-            val rootError = firestoreError ?: error
-            Log.w(TAG, "Error observing history", rootError)
-            emit(HistoryUiState.Error(rootError.message ?: "Gagal memuat riwayat pencarian."))
+            if (error is CancellationException) throw error
+            Log.w(TAG, "Error observing history", error)
+            emit(HistoryUiState.Error(error.message ?: "Gagal memuat riwayat pencarian."))
         }
         .stateIn(
             scope = viewModelScope,
@@ -78,16 +71,12 @@ class TriKataViewModel(
             initialValue = HistoryUiState.Loading
         )
 
-    val chatState: StateFlow<ChatListUiState> = repository.observeChatMessages(currentUserId)
-        .map<List<ChatMessageDoc>, ChatListUiState> { ChatListUiState.Success(it) }
+    val chatState: StateFlow<ChatListUiState> = repository.observeChatMessages()
+        .map<List<com.example.data.ChatMessageItem>, ChatListUiState> { ChatListUiState.Success(it) }
         .catch { error ->
-            val firestoreError = generateSequence(error) { it.cause }
-                .filterIsInstance<FirebaseFirestoreException>()
-                .firstOrNull()
-            if (firestoreError == null && error is CancellationException) throw error
-            val rootError = firestoreError ?: error
-            Log.w(TAG, "Error observing chat messages", rootError)
-            emit(ChatListUiState.Error(rootError.message ?: "Gagal memuat obrolan."))
+            if (error is CancellationException) throw error
+            Log.w(TAG, "Error observing chat messages", error)
+            emit(ChatListUiState.Error(error.message ?: "Gagal memuat obrolan."))
         }
         .stateIn(
             scope = viewModelScope,
@@ -130,14 +119,13 @@ class TriKataViewModel(
                     ?.bookmarked ?: false
 
                 val saveResult = repository.saveLookupHistory(
-                    userId = currentUserId,
                     result = result.copy(bookmarked = existingBookmark)
                 )
                 val savedId = saveResult.getOrDefault(
                     TriKataRepository.deterministicEntryId(result.query)
                 )
                 if (saveResult.isFailure) {
-                    _toastEvent.tryEmit("Hasil berhasil dimuat, namun riwayat belum tersinkron.")
+                    _toastEvent.tryEmit("Hasil berhasil dimuat, namun riwayat belum tersimpan.")
                 }
 
                 _dictionaryState.value = DictionaryUiState.Success(
@@ -161,7 +149,7 @@ class TriKataViewModel(
         }
     }
 
-    fun openHistoryEntry(entry: HistoryEntryDoc) {
+    fun openHistoryEntry(entry: HistoryEntryItem) {
         _searchQuery.value = entry.query
         _dictionaryState.value = DictionaryUiState.Success(entry.toDictionaryResult())
         _selectedTab.value = AppTab.DICTIONARY
@@ -171,7 +159,7 @@ class TriKataViewModel(
         if (entryId.isBlank()) return
         val next = !currentBookmarked
         viewModelScope.launch {
-            val res = repository.toggleBookmark(currentUserId, entryId, next)
+            val res = repository.toggleBookmark(entryId, next)
             if (res.isSuccess) {
                 val current = _dictionaryState.value
                 if (current is DictionaryUiState.Success && current.result.id == entryId) {
@@ -190,7 +178,7 @@ class TriKataViewModel(
 
     fun deleteHistoryEntry(entryId: String) {
         viewModelScope.launch {
-            val res = repository.deleteHistoryEntry(currentUserId, entryId)
+            val res = repository.deleteHistoryEntry(entryId)
             if (res.isFailure) {
                 _toastEvent.tryEmit("Gagal menghapus riwayat.")
             }
@@ -198,9 +186,8 @@ class TriKataViewModel(
     }
 
     fun clearUnbookmarkedHistory() {
-        val currentItems = (historyState.value as? HistoryUiState.Success)?.items.orEmpty()
         viewModelScope.launch {
-            val res = repository.clearUnbookmarkedHistory(currentUserId, currentItems)
+            val res = repository.clearUnbookmarkedHistory()
             if (res.isSuccess) {
                 _toastEvent.tryEmit("Riwayat pencarian dibersihkan.")
             } else {
@@ -228,15 +215,11 @@ class TriKataViewModel(
 
         viewModelScope.launch {
             try {
-                val saveUserRes = repository.addChatMessage(
-                    userId = currentUserId,
+                repository.addChatMessage(
                     role = "user",
                     text = message,
                     topic = topic
                 )
-                if (saveUserRes.isFailure) {
-                    _toastEvent.tryEmit("Pesan belum tersimpan ke cloud.")
-                }
 
                 val fullReply = aiService.sendTutorMessageStream(
                     history = existingHistory,
@@ -251,7 +234,6 @@ class TriKataViewModel(
 
                 if (fullReply.isNotBlank()) {
                     repository.addChatMessage(
-                        userId = currentUserId,
                         role = "model",
                         text = fullReply,
                         topic = topic
@@ -276,11 +258,10 @@ class TriKataViewModel(
     }
 
     fun clearTutorChat() {
-        val currentMessages = (chatState.value as? ChatListUiState.Success)?.messages.orEmpty()
         _tutorError.value = null
         _streamingTutorText.value = null
         viewModelScope.launch {
-            val res = repository.clearChatMessages(currentUserId, currentMessages)
+            val res = repository.clearChatMessages()
             if (res.isSuccess) {
                 _toastEvent.tryEmit("Obrolan baru siap dimulai.")
             } else {

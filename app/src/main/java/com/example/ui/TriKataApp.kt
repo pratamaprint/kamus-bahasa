@@ -14,20 +14,14 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.rounded.Logout
 import androidx.compose.material.icons.outlined.Forum
 import androidx.compose.material.icons.outlined.History
 import androidx.compose.material.icons.outlined.MenuBook
-import androidx.compose.material.icons.rounded.AccountCircle
 import androidx.compose.material.icons.rounded.Forum
 import androidx.compose.material.icons.rounded.History
 import androidx.compose.material.icons.rounded.MenuBook
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
@@ -39,17 +33,13 @@ import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -58,8 +48,6 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import androidx.credentials.ClearCredentialStateRequest
-import androidx.credentials.CredentialManager
 import androidx.lifecycle.ViewModelProvider.AndroidViewModelFactory.Companion.APPLICATION_KEY
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
@@ -69,17 +57,12 @@ import com.example.R
 import com.example.core.SpeechHelper
 import com.example.data.TriKataAiService
 import com.example.data.TriKataRepository
+import com.example.data.local.TriKataDatabase
 import com.example.ui.dictionary.DictionaryScreen
 import com.example.ui.history.HistoryScreen
 import com.example.ui.tutor.TutorScreen
 import com.example.viewmodel.AppTab
 import com.example.viewmodel.TriKataViewModel
-import com.google.firebase.Firebase
-import com.google.firebase.auth.auth
-import com.google.firebase.firestore.FirebaseFirestore
-import kotlinx.coroutines.NonCancellable
-import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
 
 private data class NavDestination(
     val tab: AppTab,
@@ -115,16 +98,9 @@ private val Destinations = listOf(
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun TriKataApp(
-    currentUserId: String,
-    userDisplayName: String?,
-    userEmail: String?,
-    onSignedOut: () -> Unit
-) {
+fun TriKataApp() {
     val context = LocalContext.current
-    val scope = rememberCoroutineScope()
     val snackbarHostState = remember { SnackbarHostState() }
-    val credentialManager = remember(context) { CredentialManager.create(context) }
 
     val speechHelper = remember(context) { SpeechHelper(context) }
     DisposableEffect(speechHelper) {
@@ -132,18 +108,15 @@ fun TriKataApp(
     }
 
     val viewModel: TriKataViewModel = viewModel(
-        key = currentUserId,
         factory = viewModelFactory {
             initializer {
                 val app = checkNotNull(this[APPLICATION_KEY]) {
                     "APPLICATION_KEY missing from CreationExtras"
                 }
-                val databaseId = app.getString(R.string.firestore_database_id)
-                val db = FirebaseFirestore.getInstance(databaseId)
+                val db = TriKataDatabase.getInstance(app)
                 TriKataViewModel(
-                    repository = TriKataRepository(db),
-                    aiService = TriKataAiService(),
-                    currentUserId = currentUserId
+                    repository = TriKataRepository(db.triKataDao()),
+                    aiService = TriKataAiService()
                 )
             }
         }
@@ -164,9 +137,6 @@ fun TriKataApp(
     val ttsUnavailableText = stringResource(R.string.tts_unavailable)
     val copiedText = stringResource(R.string.copied_toast)
 
-    var showProfileMenu by remember { mutableStateOf(false) }
-    var showSignOutDialog by remember { mutableStateOf(false) }
-
     LaunchedEffect(viewModel) {
         viewModel.toastEvent.collect { message ->
             snackbarHostState.showSnackbar(message)
@@ -186,44 +156,6 @@ fun TriKataApp(
             key = key,
             slowMode = slow,
             onUnavailable = { viewModel.emitToast(ttsUnavailableText) }
-        )
-    }
-
-    if (showSignOutDialog) {
-        AlertDialog(
-            onDismissRequest = { showSignOutDialog = false },
-            title = { Text(stringResource(R.string.sign_out_title)) },
-            text = { Text(stringResource(R.string.sign_out_body)) },
-            confirmButton = {
-                TextButton(
-                    onClick = {
-                        showSignOutDialog = false
-                        speechHelper.stop()
-                        scope.launch {
-                            withContext(NonCancellable) {
-                                try {
-                                    credentialManager.clearCredentialState(ClearCredentialStateRequest())
-                                } catch (_: Exception) {
-                                } finally {
-                                    Firebase.auth.signOut()
-                                    onSignedOut()
-                                }
-                            }
-                        }
-                    },
-                    modifier = Modifier.testTag("confirm_sign_out_button")
-                ) {
-                    Text(
-                        text = stringResource(R.string.action_sign_out),
-                        color = MaterialTheme.colorScheme.error
-                    )
-                }
-            },
-            dismissButton = {
-                TextButton(onClick = { showSignOutDialog = false }) {
-                    Text(stringResource(R.string.tutor_clear_cancel))
-                }
-            }
         )
     }
 
@@ -258,62 +190,6 @@ fun TriKataApp(
                                 style = MaterialTheme.typography.headlineSmall,
                                 color = MaterialTheme.colorScheme.primary
                             )
-                        }
-                    },
-                    actions = {
-                        Box {
-                            IconButton(
-                                onClick = { showProfileMenu = true },
-                                modifier = Modifier.testTag("profile_menu_button")
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Rounded.AccountCircle,
-                                    contentDescription = stringResource(R.string.cd_profile_menu),
-                                    tint = MaterialTheme.colorScheme.onSurfaceVariant
-                                )
-                            }
-                            DropdownMenu(
-                                expanded = showProfileMenu,
-                                onDismissRequest = { showProfileMenu = false }
-                            ) {
-                                if (!userDisplayName.isNullOrBlank() || !userEmail.isNullOrBlank()) {
-                                    DropdownMenuItem(
-                                        text = {
-                                            androidx.compose.foundation.layout.Column {
-                                                if (!userDisplayName.isNullOrBlank()) {
-                                                    Text(
-                                                        text = userDisplayName,
-                                                        style = MaterialTheme.typography.titleSmall
-                                                    )
-                                                }
-                                                if (!userEmail.isNullOrBlank()) {
-                                                    Text(
-                                                        text = userEmail,
-                                                        style = MaterialTheme.typography.bodySmall,
-                                                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                                                    )
-                                                }
-                                            }
-                                        },
-                                        onClick = {},
-                                        enabled = false
-                                    )
-                                }
-                                DropdownMenuItem(
-                                    text = { Text(stringResource(R.string.action_sign_out)) },
-                                    leadingIcon = {
-                                        Icon(
-                                            imageVector = Icons.AutoMirrored.Rounded.Logout,
-                                            contentDescription = null
-                                        )
-                                    },
-                                    onClick = {
-                                        showProfileMenu = false
-                                        showSignOutDialog = true
-                                    },
-                                    modifier = Modifier.testTag("menu_sign_out_item")
-                                )
-                            }
                         }
                     },
                     colors = TopAppBarDefaults.topAppBarColors(

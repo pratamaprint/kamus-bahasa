@@ -1,42 +1,15 @@
 package com.example.data
 
-import androidx.annotation.Keep
-import com.google.firebase.Timestamp
-import com.google.firebase.firestore.DocumentId
-import com.google.firebase.firestore.IgnoreExtraProperties
-import com.google.firebase.firestore.ServerTimestamp
-
-@Keep
 data class ExampleSentence(
     val indonesian: String = "",
     val mandarinHanzi: String = "",
     val mandarinPinyin: String = "",
     val english: String = "",
     val context: String = ""
-) {
-    fun toFirestoreMap(): Map<String, String> = mapOf(
-        "indonesian" to indonesian.take(400),
-        "mandarinHanzi" to mandarinHanzi.take(400),
-        "mandarinPinyin" to mandarinPinyin.take(400),
-        "english" to english.take(400),
-        "context" to context.take(80)
-    )
+)
 
-    companion object {
-        fun fromMap(raw: Map<*, *>): ExampleSentence = ExampleSentence(
-            indonesian = raw["indonesian"] as? String ?: "",
-            mandarinHanzi = raw["mandarinHanzi"] as? String ?: "",
-            mandarinPinyin = raw["mandarinPinyin"] as? String ?: "",
-            english = raw["english"] as? String ?: "",
-            context = raw["context"] as? String ?: ""
-        )
-    }
-}
-
-@Keep
-@IgnoreExtraProperties
-data class HistoryEntryDoc(
-    @DocumentId val id: String = "",
+data class HistoryEntryItem(
+    val id: String = "",
     val query: String = "",
     val detectedLanguage: String = "id",
     val indonesianWord: String = "",
@@ -50,24 +23,19 @@ data class HistoryEntryDoc(
     val partOfSpeech: String = "",
     val nuanceNote: String = "",
     val synonyms: List<String> = emptyList(),
-    val examples: List<Map<String, Any>> = emptyList(),
+    val examples: List<ExampleSentence> = emptyList(),
     val bookmarked: Boolean = false,
     val searchCount: Long = 1L,
-    @ServerTimestamp val createdAt: Timestamp? = null,
-    @ServerTimestamp val updatedAt: Timestamp? = null
-) {
-    fun exampleList(): List<ExampleSentence> =
-        examples.map { ExampleSentence.fromMap(it) }
-}
+    val createdAtMillis: Long = 0L,
+    val updatedAtMillis: Long = 0L
+)
 
-@Keep
-@IgnoreExtraProperties
-data class ChatMessageDoc(
-    @DocumentId val id: String = "",
+data class ChatMessageItem(
+    val id: Long = 0L,
     val role: String = "user",
     val text: String = "",
     val topic: String = "",
-    @ServerTimestamp val createdAt: Timestamp? = null
+    val createdAtMillis: Long = 0L
 )
 
 data class DictionaryResult(
@@ -89,7 +57,7 @@ data class DictionaryResult(
     val bookmarked: Boolean = false
 )
 
-fun HistoryEntryDoc.toDictionaryResult(): DictionaryResult = DictionaryResult(
+fun HistoryEntryItem.toDictionaryResult(): DictionaryResult = DictionaryResult(
     id = id,
     query = query,
     detectedLanguage = detectedLanguage,
@@ -104,7 +72,7 @@ fun HistoryEntryDoc.toDictionaryResult(): DictionaryResult = DictionaryResult(
     partOfSpeech = partOfSpeech,
     nuanceNote = nuanceNote,
     synonyms = synonyms,
-    examples = exampleList(),
+    examples = examples,
     bookmarked = bookmarked
 )
 
@@ -117,13 +85,13 @@ sealed interface DictionaryUiState {
 
 sealed interface HistoryUiState {
     data object Loading : HistoryUiState
-    data class Success(val items: List<HistoryEntryDoc>) : HistoryUiState
+    data class Success(val items: List<HistoryEntryItem>) : HistoryUiState
     data class Error(val message: String) : HistoryUiState
 }
 
 sealed interface ChatListUiState {
     data object Loading : ChatListUiState
-    data class Success(val messages: List<ChatMessageDoc>) : ChatListUiState
+    data class Success(val messages: List<ChatMessageItem>) : ChatListUiState
     data class Error(val message: String) : ChatListUiState
 }
 

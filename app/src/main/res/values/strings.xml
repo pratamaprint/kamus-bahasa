@@ -7,7 +7,7 @@
     <string name="auth_feature_realtime">Pencarian real-time ID · 中文 · EN</string>
     <string name="auth_feature_audio">Pelafalan audio &amp; mode pelan Mandarin</string>
     <string name="auth_feature_tutor">Tutor obrolan interaktif alami</string>
-    <string name="auth_feature_history">Riwayat &amp; kosakata tersimpan di cloud</string>
+    <string name="auth_feature_history">Riwayat &amp; kosakata tersimpan di perangkat</string>
 
     <string name="nav_dictionary">Kamus</string>
     <string name="nav_tutor">Tutor</string>

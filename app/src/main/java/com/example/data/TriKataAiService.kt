@@ -191,7 +191,7 @@ class TriKataAiService {
     }
 
     suspend fun sendTutorMessageStream(
-        history: List<ChatMessageDoc>,
+        history: List<ChatMessageItem>,
         userMessage: String,
         onPartialText: (String) -> Unit
     ): String {
